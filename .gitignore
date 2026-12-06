@@ -5,3 +5,4 @@ dist/
 *.d.vibe.ts
 *.three.vibe
 *.three.vibe.js
+*.d.ts
