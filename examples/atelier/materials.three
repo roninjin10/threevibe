@@ -1,0 +1,42 @@
+geometry Orb sphere { radius 1.06; segments 96 }
+geometry Hoop torus { radius 1.7; tube 0.105; segments 144 }
+geometry Thread torus { radius 1.88; tube 0.016; segments 160 }
+geometry Pearl sphere { radius 0.17 }
+geometry Stage cylinder { radius 2.36; top 2.36; height 0.18; segments 128 }
+material Glass physical {
+  color #81ecff; transmission 0.93; ior 1.48; thickness 0.65
+  roughness 0.075; clearcoat 1; envMapIntensity 1.6
+}
+material Brass physical { color #ffb078; metalness 0.89; roughness 0.21; clearcoat 0.8 }
+material Neon physical { color #ff7937; emissive #ff5c19; emissiveIntensity 4 }
+material Obsidian physical { color #19263e; roughness 0.23; metalness 0.85 }
+shader Plasma {
+  uniform clock float
+  uniform phase float
+  vertex `
+    varying vec3 p;
+    varying vec3 n;
+    void main(){
+      p=position;
+      n=normalMatrix*normal;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }
+  `
+  fragment `
+    varying vec3 p;
+    varying vec3 n;
+    void main(){
+      vec3 v=p;
+      for(float k=1.; k<7.; k++){
+        v+=0.32/k*sin(4.*k*v.yzx+vec3(2.,4.,1.)+clock*0.23);
+      }
+      float band=sin(15.*v.y+5.*v.z+clock*0.27);
+      float rim=pow(1.-max(0.,normalize(n).z),2.);
+      vec3 cold=mix(vec3(.009,.012,.13),vec3(.01,.92,1.6),smoothstep(-1.,1.,band));
+      vec3 hot=mix(vec3(.21,.005,.09),vec3(2.,.36,.06),smoothstep(-1.,1.,band));
+      vec3 light=mix(cold,hot,phase)+vec3(2.,1.1,.5)*pow(abs(band),24.);
+      gl_FragColor=vec4(light*(.23+.77*max(n.z,0.))+rim*vec3(.15,1.,2.),1.);
+    }
+  `
+}
+material Core shader { shader Plasma; bind clock 0; bind phase 0 }

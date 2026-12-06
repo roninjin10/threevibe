@@ -45,6 +45,45 @@ try {
   await page.evaluate(() => dispatchEvent(new Event("pagehide")));
   await page.waitForFunction(() => !document.querySelector("canvas"));
   assert.deepEqual(errors, []);
+  const atelier = await browser.newPage({
+    viewport: { width: 400, height: 250 },
+  });
+  atelier.on("pageerror", (e) => errors.push(e.message));
+  atelier.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const bundle = await build({
+    entryPoints: ["test/atelier.browser.mjs"],
+    bundle: true,
+    write: false,
+    platform: "browser",
+  });
+  await atelier.addScriptTag({ content: bundle.outputFiles[0].text });
+  await atelier.evaluate(() =>
+    Promise.race([
+      window.finished,
+      new Promise((resolve) => {
+        function check() {
+          if (window.checkHit) resolve(true);
+          else requestAnimationFrame(check);
+        }
+        check();
+      }),
+    ]),
+  );
+  await atelier.mouse.move(200, 125);
+  await atelier.mouse.click(200, 125);
+  await atelier.evaluate(() => window.checkHit());
+  const released = await atelier.evaluate(() => window.finished);
+  assert.deepEqual(released, {
+    composer: 1,
+    passes: 3,
+    targets: 13,
+    model: 2,
+    clicks: 1,
+  });
+  assert.deepEqual(errors, []);
+  console.log("Atelier WebGL, picking and cleanup verified", released);
   console.log("Interactive preview resized and unmounted cleanly");
   console.log("WebGL2 animation and scoped disposal verified", counts);
 } finally {

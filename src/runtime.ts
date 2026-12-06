@@ -1,15 +1,53 @@
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Effect } from "effect";
-import { AssetError, type Dimension, type Fov, type Unit } from "./domain.vibe";
+import {
+  AssetError,
+  type Dimension,
+  type Fov,
+  type Ior,
+  type Unit,
+} from "./domain.vibe";
 export * from "./domain.vibe";
 
 type XYZ = [number, number, number];
 type Color = string | XYZ;
 type Transform = { pos?: XYZ; rot?: XYZ; scale?: XYZ; shadows?: boolean };
 type Disposable = { dispose(): void };
+const modes = {
+  none: T.NoToneMapping,
+  linear: T.LinearToneMapping,
+  reinhard: T.ReinhardToneMapping,
+  cineon: T.CineonToneMapping,
+  aces: T.ACESFilmicToneMapping,
+  agx: T.AgXToneMapping,
+};
+export interface Hit {
+  target: Entity;
+  name: string;
+  object: T.Object3D;
+  point: T.Vector3;
+  distance: number;
+  uv: T.Vector2 | undefined;
+}
+interface Events {
+  frame?: (dt: number, t: number) => void;
+  click?: (hit: Hit) => void;
+  hover?: (hit: Hit) => void;
+}
 type Model = {
+  postprocess: {
+    bloom?: XYZ;
+    toneMapping?: keyof typeof modes;
+    exposure?: number;
+  };
+  model: Transform & { url: string };
   geometry: {
     kind:
       | "box"
@@ -43,6 +81,15 @@ type Model = {
     roughness?: Unit;
     metalness?: Unit;
     clearcoat?: Unit;
+    transmission?: Unit;
+    ior?: Ior;
+    thickness?: number;
+    opacity?: Unit;
+    transparent?: boolean;
+    wireframe?: boolean;
+    envMapIntensity?: number;
+    emissiveIntensity?: number;
+    side?: "front" | "back" | "double";
     emissive?: Color;
     map?: Recipe<"texture">;
     shader?: Recipe<"shader">;
@@ -81,15 +128,73 @@ type Model = {
     background?: Color;
     fog?: [Color, number, number];
     environment?: "studio" | Recipe<"texture">;
+    postprocess?: Recipe<"postprocess">;
+    events?: (ctx: Context) => Events;
     frame?: (ctx: Context) => (dt: number, t: number) => void;
   };
 };
-export type Recipe<K extends keyof Model> = {
+type Variant<K extends keyof Model> = Model[K] extends { kind: infer V }
+  ? V
+  : never;
+export type Recipe<K extends keyof Model, V extends Variant<K> = Variant<K>> = {
   name: string;
   type: K;
-  read: () => Model[K];
+  read: () => Model[K] & ([V] extends [never] ? unknown : { kind: V });
+};
+type UniformTypes = {
+  float: number;
+  vec2: [number, number];
+  vec3: XYZ;
+  vec4: [number, number, number, number];
+  sampler2D: T.Texture;
+};
+type UniformMap = Record<string, keyof UniformTypes>;
+export type Shader<U extends UniformMap = UniformMap> = {
+  type: "shader";
+  name: string;
+  read: () => { vertex: string; fragment: string; uniforms: U };
+};
+type Values<S extends Shader> = {
+  [P in keyof ReturnType<S["read"]>["uniforms"]]: UniformTypes[ReturnType<
+    S["read"]
+  >["uniforms"][P]];
+};
+type Bindings<S extends Shader> = {
+  [P in keyof Values<S>]: Values<S>[P] extends T.Texture
+    ? Recipe<"texture">
+    : Values<S>[P];
+};
+export function bind<S extends Shader>(_: S, values: Bindings<NoInfer<S>>) {
+  return values;
+}
+export type ShaderMaterialRecipe<S extends Shader> = Recipe<
+  "material",
+  "shader"
+> & { readonly uniformTypes?: Values<S> };
+type Variants = {
+  perspective: T.PerspectiveCamera;
+  orthographic: T.OrthographicCamera;
+  ambient: T.AmbientLight;
+  directional: T.DirectionalLight;
+  point: T.PointLight;
+  spot: T.SpotLight;
+  hemisphere: T.HemisphereLight;
+  standard: T.MeshStandardMaterial;
+  physical: T.MeshPhysicalMaterial;
+  toon: T.MeshToonMaterial;
+  shader: T.ShaderMaterial;
+  box: T.BoxGeometry;
+  plane: T.PlaneGeometry;
+  torus: T.TorusGeometry;
+  torusKnot: T.TorusKnotGeometry;
+  sphere: T.SphereGeometry;
+  cone: T.ConeGeometry;
+  cylinder: T.CylinderGeometry;
+  icosahedron: T.IcosahedronGeometry;
+  custom: T.BufferGeometry;
 };
 type Instances = {
+  model: T.Group;
   mesh: T.Mesh;
   group: T.Group;
   instanced: T.InstancedMesh;
@@ -100,16 +205,30 @@ type Instances = {
   texture: T.Texture;
 };
 type Entity =
-  Recipe<"mesh"> | Recipe<"group"> | Recipe<"instanced"> | Recipe<"light">;
+  | Recipe<"model">
+  | Recipe<"mesh">
+  | Recipe<"group">
+  | Recipe<"instanced">
+  | Recipe<"light">;
 export interface Context {
-  get<K extends keyof Instances>(recipe: Recipe<K>): Instances[K];
+  get<K extends keyof Instances, V extends Variant<K>>(
+    recipe: Recipe<K, V>,
+  ): [V] extends [never] ? Instances[K] : Variants[V & keyof Variants];
+  uniform<U, P extends keyof U & string>(
+    recipe: Recipe<"material", "shader"> & { readonly uniformTypes?: U },
+    name: P,
+    value: NoInfer<U[P]>,
+  ): void;
   own<A extends Disposable>(item: A): A;
 }
-export function define<K extends keyof Model>(
+export function define<
+  K extends keyof Model,
+  const R extends Model[K] = Model[K],
+>(
   type: K,
   name: string,
-  read: () => Model[K],
-): Recipe<K> {
+  read: () => R,
+): { type: K; name: string; read: () => R } {
   return { type, name, read };
 }
 const color = (c: Color = "#ffffff") =>
@@ -166,7 +285,52 @@ export function loadTexture(
     catch: (e) => new AssetError({ url, reason: String(e) }),
   });
 }
+export function loadModel(
+  url: string,
+  load: (url: string) => Promise<T.Group> = async (url) =>
+    (await new GLTFLoader().loadAsync(url)).scene,
+) {
+  return Effect.tryPromise({
+    try: () => load(url),
+    catch: (e) => new AssetError({ url, reason: String(e) }),
+  });
+}
+
+function ownModel(
+  root: T.Group,
+  own: (item: Disposable) => Disposable,
+  shadows = false,
+) {
+  root.traverse((node) => {
+    if (node instanceof T.Light) own(node);
+    if (node instanceof T.InstancedMesh) own(node);
+    if (node instanceof T.SkinnedMesh && node.skeleton) own(node.skeleton);
+    if (!(
+      node instanceof T.Mesh ||
+      node instanceof T.Line ||
+      node instanceof T.Points
+    ))
+      return;
+    if (shadows) node.castShadow = node.receiveShadow = true;
+    own(node.geometry);
+    for (const m of Array.isArray(node.material)
+      ? node.material
+      : [node.material]) {
+      own(m);
+      for (const value of Object.values(m))
+        if (value instanceof T.Texture) own(value);
+      if (m instanceof T.ShaderMaterial)
+        for (const uniform of Object.values(m.uniforms)) {
+          for (const value of Array.isArray(uniform.value)
+            ? uniform.value
+            : [uniform.value])
+            if (value instanceof T.Texture) own(value);
+        }
+    }
+  });
+}
 export interface Options {
+  loadModel?: (url: string) => Promise<T.Group>;
   renderer?: () => T.WebGLRenderer;
   load?: (url: string) => Promise<T.Texture>;
 }
@@ -286,6 +450,19 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
               ? new T.MeshPhysicalMaterial({
                   ...pbr,
                   clearcoat: m.clearcoat ?? 0,
+                  transmission: m.transmission ?? 0,
+                  ior: m.ior ?? 1.5,
+                  thickness: m.thickness ?? 0,
+                  opacity: m.opacity ?? 1,
+                  transparent: m.transparent ?? false,
+                  wireframe: m.wireframe ?? false,
+                  envMapIntensity: m.envMapIntensity ?? 1,
+                  emissiveIntensity: m.emissiveIntensity ?? 1,
+                  side: {
+                    front: T.FrontSide,
+                    back: T.BackSide,
+                    double: T.DoubleSide,
+                  }[m.side ?? "front"],
                 })
               : new T.MeshStandardMaterial(pbr),
         );
@@ -293,6 +470,7 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
       cache.set(r, mat);
       return mat;
     }
+    const targets = new Map<T.Object3D, Entity>();
     const pending = config.roots.map((r) => ({
       r,
       parent: world as T.Object3D,
@@ -300,7 +478,15 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
     for (const { r, parent } of pending) {
       if (cache.has(r)) throw new Error("Multiple parents for " + r.name);
       let obj: T.Object3D;
-      if (r.type === "group") {
+      if (r.type === "model") {
+        const m = r.read();
+        obj = yield* Effect.uninterruptible(
+          Effect.map(loadModel(m.url, options.loadModel), (root) => {
+            ownModel(root, own, m.shadows);
+            return root;
+          }),
+        );
+      } else if (r.type === "group") {
         obj = new T.Group();
         for (const child of r.read().children)
           pending.push({ r: child, parent: obj });
@@ -342,11 +528,80 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
       if (a.scale) obj.scale.set(...a.scale);
       if (a.shadows) obj.castShadow = obj.receiveShadow = true;
       parent.add(obj);
+      targets.set(obj, r);
       cache.set(r, obj);
     }
-    const ctx = { get, own },
-      frame = config.frame?.(ctx);
+    const ctx: Context = {
+      get: get as Context["get"],
+      own,
+      uniform(recipe, name, value) {
+        const material = ctx.get(recipe);
+        material.uniforms[name].value = value;
+      },
+    };
+    const events = config.events?.(ctx);
+    const frame = events?.frame ?? config.frame?.(ctx);
+    const canvas = renderer.domElement;
+    function listen(
+      type: "click" | "pointermove",
+      handler: (hit: Hit) => void,
+    ) {
+      const ray = new T.Raycaster();
+      function pick(e: MouseEvent) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        world.updateMatrixWorld();
+        camera.updateMatrixWorld();
+        ray.setFromCamera(
+          new T.Vector2(
+            (2 * (e.clientX - rect.left)) / rect.width - 1,
+            1 - (2 * (e.clientY - rect.top)) / rect.height,
+          ),
+          camera,
+        );
+        for (const { object, point, distance, uv } of ray.intersectObjects(
+          world.children,
+          true,
+        )) {
+          let node: T.Object3D | null = object,
+            target: Entity | undefined,
+            visible = true;
+          while (node) {
+            if (!node.visible) visible = false;
+            target ??= targets.get(node);
+            node = node.parent;
+          }
+          if (target && visible) {
+            handler({ target, name: target.name, object, point, distance, uv });
+            return;
+          }
+        }
+      }
+      canvas.addEventListener(type, pick);
+      own({ dispose: () => canvas.removeEventListener(type, pick) });
+    }
+    if (events?.click) listen("click", events.click);
+    if (events?.hover) listen("pointermove", events.hover);
+    let composer: EffectComposer | undefined;
+    if (config.postprocess) {
+      const fx = config.postprocess.read();
+      renderer.toneMapping = modes[fx.toneMapping ?? "aces"];
+      renderer.toneMappingExposure = fx.exposure ?? 1;
+      composer = own(new EffectComposer(renderer));
+      composer.addPass(own(new RenderPass(world, camera)));
+      if (fx.bloom)
+        composer.addPass(
+          own(
+            new UnrealBloomPass(
+              renderer.getDrawingBufferSize(new T.Vector2()),
+              ...fx.bloom,
+            ),
+          ),
+        );
+      composer.addPass(own(new OutputPass()));
+    }
     function resize(width: number, height: number) {
+      composer?.setSize(width, height);
       const aspect = width / height;
       renderer.setSize(width, height, false);
       if (camera instanceof T.PerspectiveCamera) camera.aspect = aspect;
@@ -362,8 +617,9 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
     function draw(dt: number, t: number) {
       frame?.(dt, t);
       controls?.update();
-      renderer.render(world, camera);
+      if (composer) composer.render(dt);
+      else renderer.render(world, camera);
     }
-    return { world, camera, renderer, resize, draw, ...ctx };
+    return { world, camera, renderer, composer, resize, draw, ...ctx };
   });
 }

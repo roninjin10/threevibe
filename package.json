@@ -12,27 +12,29 @@
       "types": "./dist/runtime.d.ts",
       "default": "./dist/runtime.js"
     },
-    "./compiler": "./dist/compiler.js"
+    "./compiler": "./dist/compiler.js",
+    "./vite": "./dist/vite.js"
   },
   "scripts": {
     "build": "vibe",
     "test": "node --test test/*.test.mjs",
-    "evidence": "node bin/threevibe.mjs render examples/*.three",
+    "evidence": "node bin/threevibe.mjs render examples/*.three examples/atelier/scene.three",
     "webgl": "npm run evidence && node test/lifecycle.mjs",
     "prepare": "npm run build"
   },
   "dependencies": {
-    "effect": "4.2.0",
-    "three": "0.187.0",
     "@types/three": "0.187.0",
-    "vibelang": "0.0.16",
+    "effect": "4.2.0",
     "esbuild": "0.28.2",
     "playwright": "1.65.2",
+    "three": "0.187.0",
+    "vibelang": "0.0.16",
     "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@types/node": "24",
-    "prettier": "3"
+    "prettier": "3",
+    "vite": "^8.4.1"
   },
   "repository": "github:roninjin10/threevibe",
   "files": [

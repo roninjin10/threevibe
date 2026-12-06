@@ -1,6 +1,6 @@
 # The ThreeVibe language
 
-A `.three` module can contain ordinary VibeLang, including `effect function`, `error`, `brand`, TypeScript imports and raw Three.js calls. Ten contextual forms describe a scene. Each one declares an exported immutable recipe. A mount turns only reachable recipes into Three.js objects.
+A `.three` module can contain ordinary VibeLang, including `effect function`, `error`, `brand`, TypeScript imports and raw Three.js calls. Twelve contextual forms describe a scene. Each one declares an exported immutable recipe. A mount turns only reachable recipes into Three.js objects.
 
 ## Syntax and names
 
@@ -8,14 +8,14 @@ A `.three` module can contain ordinary VibeLang, including `effect function`, `e
 module      := (vibe-line | declaration)*
 declaration := "export"? form Name variant? "{" statement* "}" ";"?
 form        := geometry | material | mesh | group | instanced | light
-             | camera | shader | texture | scene
+             | camera | shader | texture | model | postprocess | scene
 statement   := field argument+ (newline | ";" | end-of-body)
-             | "on frame(dt, t)" "{" vibe-body "}"
+             | ("on frame(dt, t)" | "on click(hit)" | "on hover(hit)") "{" vibe-body "}"
 ```
 
 Start each declaration on a fresh top-level line. The name follows the keyword on that line. Use a valid JS binding name. `__tv` is reserved for the generated runtime import. Multiple properties on one line need semicolons. Separate vector components and names with spaces. Use `//` or `/* … */` comments. A property takes literal arguments on the same line, except for multiline GLSL strings and frame blocks. Scalar literals accept decimal and scientific notation. Numbers must be finite. Angles use radians except for perspective FOV.
 
-Names are case sensitive and unique within the module. References can point forward. The compiler rejects unknown names, wrong kinds, cycles and objects with two parents in one scene. Different scenes may share recipes. Give two meshes the same geometry and material to share buffers within a scene. Each mesh still gets its own transform. Use ordinary imports for helpers and factories. Resolve declarative references within the same file.
+Names are case sensitive and unique within the module. References can point forward. The compiler rejects unknown names, wrong kinds, cycles and objects with two parents in one scene. Different scenes may share recipes. Give two meshes the same geometry and material to share buffers within a scene. Each mesh still gets its own transform. Use ordinary imports for helpers and factories. Import recipes by name with a relative path ending in `.three`, for example `import { Copper as Metal, Loop } from "./materials.three"`. The project compiler follows named and side-effect imports transitively. Keep modules inside the working directory. Local references are validated during lowering. Vibe checks imported recipe kinds and shader bindings across files. The runtime also rejects shared parents at mount time.
 
 ## Geometry
 
@@ -46,7 +46,7 @@ geometry Crystal custom { make gem }
 
 ## Materials and textures
 
-Colors are six-digit hex, e.g. `#f07143`, or normalized sRGB triples, e.g. `1 0.42 0.1`. Standard, physical and toon accept `color` (white), `emissive` (black) and `map` (a texture name). Standard and physical add `roughness` (0.5) and `metalness` (0). Physical adds `clearcoat` (0). Each coefficient is in [0, 1]. Toon uses Three's toon lighting. The shader variant takes `shader` and `bind` instead.
+Colors are six-digit hex, e.g. `#f07143`, or normalized sRGB triples, e.g. `1 0.42 0.1`. Standard, physical and toon accept `color` (white), `emissive` (black) and `map` (a texture name). Standard and physical add `roughness` (0.5) and `metalness` (0). Physical adds `clearcoat` (0). Each coefficient is in [0, 1]. Physical also accepts `transmission` (0) and `opacity` (1) in [0, 1], `ior` (1.5) ≥ 1, nonnegative `thickness` (0), `envMapIntensity` and `emissiveIntensity` (both 1), booleans `transparent` and `wireframe` (false), and `side front|back|double` (front). Use transparent for alpha blending. Toon uses Three's toon lighting. The shader variant takes `shader` and `bind` instead.
 
 ```three
 texture Grain { url "https://example.org/wood.png" }
@@ -89,6 +89,8 @@ material Pink shader {
 
 Both backtick blocks require `void main()`. They contain literal GLSL for `THREE.ShaderMaterial`. Three supplies standard attributes and matrices. ThreeVibe injects the declared uniforms into both stages. Avoid redeclaring them. A `float` takes one number, `vec2`, `vec3` and `vec4` take two, three and four numbers respectively, and `sampler2D` takes a texture name. Each declared uniform requires exactly one binding per material. Unknown and duplicate bindings fail compilation. WebGL validates GLSL expressions, linking and driver compatibility at render time. See [Iris](../examples/shader.three) for a changing uniform.
 
+In a hook, `ctx.uniform(Pink, "tint", [1, 0.4, 0.5])` checks the exact tuple length. Pass a number for float and a mounted Three texture for sampler2D. `ctx.get(Pink)` is a ShaderMaterial. The same lookup preserves concrete geometry, camera, light and material variants.
+
 ## Objects and hierarchy
 
 ```three
@@ -99,7 +101,7 @@ mesh Right { geometry Ball; material Blue; pos 1 0 0 }
 group Pair { children Left Right; rot 0 0 0.4 }
 ```
 
-`mesh` requires `geometry` and `material`. `group` requires a nonempty `children` list of meshes, instances, groups or lights. Both accept local `pos x y z`, XYZ Euler `rot x y z` and `scale x y z`. Defaults are zero position and rotation and unit scale. A zero scale component fails the check. Negative scale mirrors an axis. `shadows true` on a mesh or batch enables both casting and receiving. Also enable shadows on the light.
+`mesh` requires `geometry` and `material`. `group` requires a nonempty `children` list of meshes, instances, models, groups or lights. Both accept local `pos x y z`, XYZ Euler `rot x y z` and `scale x y z`. Defaults are zero position and rotation and unit scale. A zero scale component fails the check. Negative scale mirrors an axis. `shadows true` on a mesh or batch enables both casting and receiving. Also enable shadows on the light.
 
 `instanced` adds a required positive integer `count` up to one million and a required `layout` function. The runtime resets a scratch object before each call, then copies its local matrix into the instance buffer. Avoid retaining the scratch object.
 
@@ -112,6 +114,8 @@ geometry Bead sphere { radius 0.45 }
 material Gold standard { color #ffba36 }
 instanced Chain { geometry Bead; material Gold; count 7; layout row }
 ```
+
+A `model` loads a glTF or GLB through GLTFLoader. Set `url` to a data URI or a browser-accessible URL. As for textures, external assets require hosting and appropriate CORS headers. Models accept mesh transforms and `shadows` applies to their descendants. Loading failures produce `AssetError`. The scope owns the returned group’s geometries, materials, textures and skeletons, including shared resources. Use `mount(scene, { loadModel })` to supply a custom async group loader.
 
 ## Lights and cameras
 
@@ -157,7 +161,31 @@ scene Foundry {
 
 `camera` and a nonempty `roots` list are required. Add lights to `roots` or to a reachable group. `background` defaults to `#111827`. `fog Color near far` requires 0 ≤ near < far. `environment studio` uses RoomEnvironment and a prefiltered PMREM target. Alternatively supply a texture name. Without an environment or lights, use emissive or shader materials for visible surfaces.
 
-Each `state Name number` declares mutable numeric state private to a mount. State requires a single `on frame(dt, t)` hook. The synchronous Vibe body receives delta and elapsed seconds, plus `ctx`. These three names are reserved in state declarations. `ctx.get(Name)` returns the mounted Three object. Getting an unreachable recipe fails at draw time. Use `ctx.own(disposable)` to register extra resources created by your own code. Reuse resources across frames. The preview updates orbit controls after the hook and then draws.
+Each `state Name number` declares mutable numeric state private to a mount. State requires at least one hook. Each event may appear once. The synchronous Vibe body receives delta and elapsed seconds, plus `ctx`. These three names and `hit` are reserved in state declarations. `ctx.get(Name)` returns the mounted Three object. Getting an unreachable recipe fails at draw time. Use `ctx.own(disposable)` to register extra resources created by your own code. Reuse resources across frames. The preview updates orbit controls after the hook and then draws.
+
+### Picking and postprocessing
+
+```three
+geometry Ball sphere {}
+material Pearl physical { transmission 0.25; ior 1.45; roughness 0.16 }
+mesh Orb { geometry Ball; material Pearl }
+camera Eye perspective {}
+postprocess Glow { bloom 0.65 0.4 0.82; toneMapping aces; exposure 1.15 }
+scene Demo {
+  camera Eye
+  environment studio
+  roots Orb
+  postprocess Glow
+  state active 0
+  on click(hit) { if (hit.target === Orb) active = 1 - active }
+  on hover(hit) { ctx.get(Orb).rotation.y = hit.point.x }
+  on frame(dt, t) { ctx.get(Orb).scale.setScalar(1 + active * 0.2) }
+}
+```
+
+Click and pointer movement raycast from canvas coordinates. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. Hover fires on movement over a hit. Both listeners close with the scope.
+
+A postprocess recipe builds a RenderPass, optional UnrealBloomPass and OutputPass. Bloom takes nonnegative strength, radius and threshold. Tone mapping accepts `none`, `linear`, `reinhard`, `cineon`, `aces` (default) and `agx`. Exposure is nonnegative and defaults to 1. The view resizes its composer with the renderer and releases passes and buffers at scope close.
 
 ## TypeScript and Effect
 
@@ -184,10 +212,13 @@ Run from an ESM project root with Node 24. `lower` prints Vibe source. `check` a
 
 | Path | Contents |
 | --- | --- |
+| `vibe/examples/x.three.vibe` | Lowered module with relative Vibe imports |
 | `js/examples/x.three.js` | ESM and adjacent source map and TypeScript declaration |
 | `types/examples/x.three.d.vibe.ts` | Vibe's declaration sidecar |
 | `preview/examples/x.html` | Self-contained JS preview with one canvas |
 
-Multiple scenes get separate previews suffixed with the scene name. `render` writes PNGs by basename to `docs/evidence/`. Use distinct basenames to avoid overwriting captures. `dev` is a one-shot generator. No server is required for a scene with embedded assets.
+Multiple scenes get separate previews suffixed with the scene name. `render` writes PNGs by basename to `docs/evidence/`. For a nested `scene.three`, the PNG uses the parent directory name. Use distinct names to avoid overwriting captures.
 
-The compiler API is `lower({fileName, source})` from `threevibe/compiler`. It returns `{code, scenes}` or throws `Diagnostic` with a 1-based line. Ordinary lines retain their text, generated declarations occupy their opening line, and hook bodies keep their source lines. Maps point to the original file and embed the original source. Generated columns refer to lowered text. Run `lower` to inspect those columns. The front end reports the first domain error before invoking Vibe.
+Run `threevibe dev entry.three --port 4173` for loopback HTTP. The first scene opens at the printed URL. Saving any reachable module triggers a rebuild and an SSE reload or diagnostic overlay. Stop with Ctrl-C. Use `--static` to skip the server. For Vite or Rollup, import the default plugin factory from `threevibe/vite`, add `threevibe()` to plugins and import named recipes from relative `.three` paths. Run from the ESM project root. Vite runs the same checker and tracks transitive files.
+
+The pure `lowerFile({fileName, source})` API in `threevibe/compiler` returns `{code, diagnostics, segments, scenes}`. Diagnostics contain 1-based `line`, `column`, `endLine`, `endColumn`, `message` and `code`. Invalid input yields empty code. Segments map copied spans between source and lowered text. The compatibility wrapper `lower` throws the first Diagnostic. Ordinary lines and hook bodies retain line numbers. Maps embed original source. Generated columns refer to lowered text. The project checker runs Vibe after lowering succeeds.

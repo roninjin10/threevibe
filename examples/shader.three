@@ -1,5 +1,3 @@
-import { ShaderMaterial } from "three"
-
 shader Marbling {
   uniform clock float
   uniform ink vec3
@@ -42,7 +40,6 @@ scene Iris {
   camera Eye
   roots Pearl
   on frame(dt, t) {
-    const silk = ctx.get(Silk)
-    if (silk instanceof ShaderMaterial) silk.uniforms.clock.value = t
+    ctx.uniform(Silk, "clock", t)
   }
 }

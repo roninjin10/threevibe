@@ -34,12 +34,27 @@ Use Node 24 and an ESM project. From this repository's root, `npm ci` builds the
 npm ci
 node bin/threevibe.mjs check knot.three
 node bin/threevibe.mjs dev knot.three
-# Open .threevibe/preview/knot.html
+# Open http://127.0.0.1:4173 and edit knot.three
 ```
 
 Try `roughness 1.2` or `material Coper`. Both fail before Chromium starts. Inside the frame body, try `ctx.get(Knot).rotaton`. The real Vibe checker reports the misspelled property on its original `.three` line.
 
 For another project, run `npm pack` here, install the resulting tarball with `npm install /path/to/threevibe-0.1.0.tgz`, then use `npx threevibe`. This is an alpha source release. The lockfile pins VibeLang and its runtime to 0.0.16, Effect to 4.2.0 and Three.js to 0.187.0.
+
+## Build an interactive scene
+
+[![Atelier, a plasma sun inside glass and brass orbits](docs/evidence/atelier.png)](examples/atelier/scene.three)
+
+Run `node bin/threevibe.mjs dev examples/atelier/scene.three --port 4173`. Hover over the sun to enlarge its satellite. Click the sun to switch its plasma from cyan to amber. Edit the [shared materials](examples/atelier/materials.three) to see the glass, emission and shader change on reload.
+
+Use named imports such as `import { Glass, Orb } from "./materials.three"`. The CLI checks all reachable modules together. `ctx.get(Eye)` knows the camera variant, and `ctx.uniform(Core, "clock", t)` checks the uniform name and value. [Atelier](examples/atelier/scene.three) also loads an embedded glTF, combines bloom with ACES and shares state across pointer and frame hooks.
+
+For a standalone HTML preview use `dev knot.three --static`. For Vite, add the plugin in your config and import a scene from a relative `.three` path in your app. Keep the [mount scope](docs/language.md#typescript-and-effect) alive until unmount.
+
+```js
+import threevibe from "threevibe/vite"
+export default { plugins: [threevibe()] }
+```
 
 ## Gallery
 
@@ -62,7 +77,7 @@ A `.three` file is a Vibe module with contextual scene declarations. [The front 
 | `lower examples/studio.three` | Print the Vibe module |
 | `check examples/*.three` | Validate the graph and run Vibe with `--noEmit` |
 | `build examples/*.three` | Write JS, declaration sidecars, maps and bundled previews |
-| `dev examples/orbit.three` | Generate a preview and print its path. Rerun after edits |
+| `dev examples/orbit.three` | Serve on localhost with live reload and a compiler error overlay |
 | `render examples/shader.three` | Validate the WebGL frame and write `docs/evidence/shader.png` |
 | `prompt` | Print [SKILL.md](SKILL.md) for an agent |
 

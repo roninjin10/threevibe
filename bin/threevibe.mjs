@@ -3,21 +3,27 @@ import {
   readFileSync as read,
   writeFileSync as write,
   mkdirSync,
-  unlinkSync,
 } from "node:fs";
 import { resolve, relative, basename, dirname, join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { lower } from "../dist/compiler.js";
+import { compileProject } from "../dist/project.js";
+import { serve } from "./serve.mjs";
 import { capture } from "./capture.mjs";
 
 const home = dirname(fileURLToPath(import.meta.url)),
   q = JSON.stringify;
 const [cmd, ...files] = process.argv.slice(2);
 const usage =
-  "threevibe check|lower|build|dev|render file.three …  •  threevibe prompt";
-async function compile() {
+  "threevibe check|lower|build|render file.three …  •  threevibe dev entry.three [--port 4173] [--static]  •  threevibe prompt";
+const live = cmd === "dev" && !files.includes("--static");
+let port = 4173;
+if (cmd === "dev") {
+  const i = files.indexOf("--port");
+  if (i >= 0) port = Number(files.splice(i, 2)[1]);
+  if (files.includes("--static")) files.splice(files.indexOf("--static"), 1);
+}
+async function compile(watch) {
   if (cmd === "prompt")
     return process.stdout.write(read(join(home, "../SKILL.md")));
   if (!cmd || cmd === "help" || cmd === "--help") return console.log(usage);
@@ -26,93 +32,16 @@ async function compile() {
     !["check", "lower", "build", "dev", "render"].includes(cmd)
   )
     throw Error(usage);
+
   const root = resolve(".threevibe");
-  const inputs = files.map((path) => {
-    const file = relative(".", resolve(path));
-    if (
-      !file.endsWith(".three") ||
-      file.startsWith("..") ||
-      file.startsWith(".threevibe/")
-    )
-      throw Error("Expected .three file inside current directory");
-    const source = read(file, "utf8"),
-      result = lower({ source, fileName: file });
-    const stem = file.slice(0, -6);
-    return {
-      ...result,
-      file,
-      source,
-      stem,
-      temp: file + ".vibe",
-      js: join(root, "js", file + ".js"),
-    };
-  });
-  if (cmd === "lower") {
-    for (const input of inputs) process.stdout.write(input.code);
-    return;
-  }
-  mkdirSync(root, { recursive: true });
-  const project = join(root, "tsconfig-" + process.pid + ".json");
-  write(
-    project,
-    q({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        strict: true,
-        rootDir: "..",
-        outDir: "js",
-        sourceMap: true,
-        skipLibCheck: true,
-        noEmitOnError: true,
-        allowArbitraryExtensions: true,
-        rewriteRelativeImportExtensions: true,
-        declaration: true,
-        types: [],
-      },
-      vibe: { sidecarDir: "types" },
-      files: inputs.map((x) => "../" + x.temp),
-    }),
-  );
-  const created = [];
-  try {
-    for (const x of inputs) {
-      write(x.temp, x.code, { flag: "wx" });
-      created.push(x.temp);
-    }
-    const vibe = join(
-      dirname(fileURLToPath(import.meta.resolve("vibelang/package.json"))),
-      "bin/vibelang",
-    );
-    const run = spawnSync(
-      vibe,
-      [
-        "-p",
-        project,
-        "--pretty",
-        "false",
-        ...(cmd === "check" ? ["--noEmit"] : []),
-      ],
-      { encoding: "utf8" },
-    );
-    if (run.error) throw run.error;
-    if (run.status !== 0)
-      throw Error(
-        (run.stdout + run.stderr).replaceAll(".three.vibe(", ".three("),
-      );
-  } finally {
-    for (const file of created) unlinkSync(file);
-    unlinkSync(project);
-  }
+  const inputs = compileProject(files, cmd, watch);
+  let first;
   for (const x of inputs) {
-    if (cmd === "check") {
-      console.log("checked", x.file);
+    if (cmd === "lower") {
+      process.stdout.write(x.code);
       continue;
     }
-    const map = JSON.parse(read(x.js + ".map", "utf8"));
-    map.sources = map.sources.map((s) => s.replace(/\.three\.vibe$/, ".three"));
-    map.sourcesContent = [x.source];
-    write(x.js + ".map", q(map));
+    if (cmd === "check") continue;
     console.log(relative(".", x.js));
     if (!x.scenes.length && cmd !== "build")
       throw Error("No scene in " + x.file);
@@ -146,13 +75,32 @@ async function compile() {
           bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script") +
           "</script>",
       );
+      first ??= html;
       console.log("preview", html);
       if (cmd === "render")
-        await capture(html, join("docs/evidence", basename(id) + ".png"));
+        await capture(
+          html,
+          join(
+            "docs/evidence",
+            (basename(id) === "scene" && dirname(id) !== "."
+              ? basename(dirname(id))
+              : basename(id)) + ".png",
+          ),
+        );
     }
   }
+  return first;
 }
-compile().catch((e) => {
+async function main() {
+  if (
+    cmd === "dev" &&
+    (files.length !== 1 || !Number.isInteger(port) || port < 0 || port > 65535)
+  )
+    throw Error(usage);
+  if (live) await serve(port, compile);
+  else await compile();
+}
+main().catch((e) => {
   console.error(e.message);
   process.exitCode = 1;
 });

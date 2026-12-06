@@ -20,3 +20,9 @@ export function fov(n: number): Fov {
   if (n is Fov) return n
   return invalid("Invalid Fov")
 }
+
+export brand Ior = number where (n) => n >= 1 && Number.isFinite(n)
+export function ior(n: number): Ior {
+  if (n is Ior) return n
+  return invalid("Invalid Ior")
+}

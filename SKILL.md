@@ -13,6 +13,7 @@ Use Node 24. From the repository root run `npm ci` and `node bin/threevibe.mjs h
 
 Choose a starting point by the visual result.
 
+- For multi-file imports, physical glass, a glTF model, raycasting and bloom, start with `examples/atelier/scene.three`. Click the sun to test the state change.
 - For metal, reflections and contact shadows, read `examples/studio.three`.
 - For nested transforms or a moving camera target, read `examples/orbit.three`.
 - For thousands of copies, read `examples/field.three` and supply a deterministic layout.
@@ -48,16 +49,20 @@ scene Foundry {
 5. Bind every `uniform name float|vec2|vec3|vec4|sampler2D` on the shader material with `bind name values`. Declare the uniform once outside the backtick GLSL. Run a browser check to catch GLSL compile errors.
 6. Prefer `texture Name { url "…" }` for images. If calling `loadTexture` directly, handle the typed `AssetError` or let it propagate and arrange disposal on success.
 
+7. Import shared recipes with `import { Glass } from "./materials.three"`. Keep variants precise with `ctx.get` and update typed uniforms with `ctx.uniform(Core, "clock", t)`.
+8. Share numeric state between `on click(hit)`, `on hover(hit)` and frame hooks. Compare `hit.target` to the recipe. Use `model` for GLB/glTF, and reference a named `postprocess` in the scene for bloom and tone mapping.
+9. Run `dev file.three --port 4173` for live reload across imports. Integrate with Vite via the default plugin factory from `threevibe/vite`.
+
 ## Verify before handing off
 
 ```sh
 node bin/threevibe.mjs check examples/studio.three
 node bin/threevibe.mjs lower examples/studio.three
-node bin/threevibe.mjs dev examples/studio.three
+node bin/threevibe.mjs dev examples/studio.three --static
 npx playwright install chromium
 node bin/threevibe.mjs render examples/studio.three
 ```
 
-Substitute your file. Fix the first domain diagnostic at its source. Vibe errors keep the original line. Inspect `lower` for generated columns. Never edit emitted files. Open the HTML path printed by `dev` to test orbit interaction. Inspect the PNG in `docs/evidence/` for clipping, lighting and silhouette. Pixel variance alone cannot tell you whether a composition works.
+Substitute your file. Fix each domain diagnostic at its source. Vibe errors keep the original line. Inspect `lower` for generated columns. Never edit emitted files. Open the HTML path printed by `dev --static` to test orbit interaction. Inspect the PNG in `docs/evidence/` for clipping, lighting and silhouette. Pixel variance alone cannot tell you whether a composition works.
 
 For compiler or runtime changes run `npm run build`, `npm test` and `npm run webgl`. Report the source, exact verification commands, screenshot location and any untested paths.
