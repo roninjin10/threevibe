@@ -1,0 +1,12 @@
+export brand Dimension = number where (n) => n > 0 && Number.isFinite(n)
+export brand Unit = number where (n) => n >= 0 && n <= 1
+export brand Fov = number where (n) => n > 0 && n < 180
+
+export error AssetError {
+  url: string
+  reason: string
+}
+
+export function dimension(n: Dimension) { return n }
+export function unit(n: Unit) { return n }
+export function fov(n: Fov) { return n }

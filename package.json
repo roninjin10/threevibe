@@ -1,0 +1,35 @@
+{
+  "name": "threevibe",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Typed, scoped Three.js scenes in VibeLang",
+  "license": "MIT",
+  "bin": {
+    "threevibe": "./bin/threevibe.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    },
+    "./compiler": "./dist/compiler.js"
+  },
+  "scripts": {
+    "build": "vibe",
+    "test": "node --test test/*.test.mjs",
+    "evidence": "node bin/threevibe.mjs render examples/*.three"
+  },
+  "dependencies": {
+    "effect": "4.2.0",
+    "three": "0.187.0",
+    "@types/three": "0.187.0",
+    "vibelang": "0.0.16",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2",
+    "vibelang-runtime": "0.0.16"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "prettier": "3"
+  }
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.threevibe/
+.vibe/
+*.d.vibe.ts
+*.three.vibe
+*.three.vibe.js
