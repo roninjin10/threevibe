@@ -1,0 +1,79 @@
+# ThreeVibe
+
+[![CI](https://github.com/roninjin10/threevibe/actions/workflows/ci.yml/badge.svg)](https://github.com/roninjin10/threevibe/actions/workflows/ci.yml)
+
+Write a Three.js scene in [VibeLang](https://github.com/smithersai/vibelang). Name the shapes, materials and lights once. The compiler checks the references, the browser draws the scene, and an Effect scope owns the GPU resources.
+
+[![Copper knot hovering over a blue plinth](docs/evidence/studio.png)](examples/studio.three)
+
+Save this as `knot.three` and drag to orbit in the generated preview.
+
+```three
+geometry Loop torusKnot { radius 1; tube 0.3 }
+material Copper physical { color #f97743; metalness 0.9; roughness 0.22 }
+mesh Knot { geometry Loop; material Copper }
+camera Eye perspective { pos 0 1 7; fov 38; orbit true }
+scene Foundry {
+  camera Eye
+  roots Knot
+  background #101c36
+  environment studio
+  state angle 0
+  on frame(dt, t) {
+    angle += dt * 0.4
+    ctx.get(Knot).rotation.y = angle
+  }
+}
+```
+
+## First frame
+
+Use Node 24 and an ESM project. From this repository's root, `npm ci` builds the compiler and runtime through the `prepare` script.
+
+```sh
+npm ci
+node bin/threevibe.mjs check knot.three
+node bin/threevibe.mjs dev knot.three
+# Open .threevibe/preview/knot.html
+```
+
+Try `roughness 1.2` or `material Coper`. Both fail before Chromium starts. Inside the frame body, try `ctx.get(Knot).rotaton`. The real Vibe checker reports the misspelled property on its original `.three` line.
+
+For another project, run `npm pack` here, install the resulting tarball with `npm install /path/to/threevibe-0.1.0.tgz`, then use `npx threevibe`. This is an alpha source release. The lockfile pins VibeLang and its runtime to 0.0.16, Effect to 4.2.0 and Three.js to 0.187.0.
+
+## Gallery
+
+Click a frame to read the complete program. Each PNG came from a real Chromium WebGL2 canvas in Cloudflare Sandbox.
+
+| [Tides · 2,025 instances](examples/field.three) | [Solstice · nested orbits](examples/orbit.three) |
+| --- | --- |
+| [![Tidal columns](docs/evidence/field.png)](examples/field.three) | [![Ringed planet](docs/evidence/orbit.png)](examples/orbit.three) |
+| [Iris · animated GLSL](examples/shader.three) | [Still life · procedural lathe](examples/porcelain.three) |
+| [![Marbled globe](docs/evidence/shader.png)](examples/shader.three) | [![Three ceramic vessels](docs/evidence/porcelain.png)](examples/porcelain.three) |
+
+## What runs
+
+A `.three` file is a Vibe module with contextual scene declarations. [The front end](src/compiler.ts) lowers them line for line into typed, lazy recipes. Ordinary imports, brands, errors, effects and functions pass through. `vibe` checks the result alongside TypeScript and emits JavaScript, declarations and maps. An esbuild bundle puts the scene and runtime into a single HTML file.
+
+[The runtime](src/runtime.ts) shares geometry and material instances within a mount. Its finalizer releases resources in reverse order on scope close, including a partial mount that failed loading a texture. The [browser lifecycle test](test/lifecycle.browser.mjs) checks that animation changes the pixels and observes actual disposal events.
+
+| Command after `node bin/threevibe.mjs` | Result |
+| --- | --- |
+| `lower examples/studio.three` | Print the Vibe module |
+| `check examples/*.three` | Validate the graph and run Vibe with `--noEmit` |
+| `build examples/*.three` | Write JS, declaration sidecars, maps and bundled previews |
+| `dev examples/orbit.three` | Generate a preview and print its path. Rerun after edits |
+| `render examples/shader.three` | Validate the WebGL frame and write `docs/evidence/shader.png` |
+| `prompt` | Print [SKILL.md](SKILL.md) for an agent |
+
+## Verify
+
+```sh
+npm test
+npx playwright install --with-deps chromium
+npm run webgl
+```
+
+[Render method and measurements](docs/evidence/README.md) · [Complete language reference](docs/language.md) · [Agent instructions](SKILL.md)
+
+The lowering approach follows [fucorytweetlang](https://github.com/roninjin10/fucorytweetlang) and [Vibe a Lang](https://github.com/smithersai/vibelang/blob/vibe/docs/user/src/vibelang-features/vibe-a-lang.md). [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) is a proposal. Use this CLI for `.three` files. GLSL compilation still happens in WebGL, so run `render` when changing shader code.
