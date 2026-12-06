@@ -8,7 +8,7 @@ material Glass physical {
   roughness 0.075; clearcoat 1; envMapIntensity 1.6
 }
 material Brass physical { color #ffb078; metalness 0.89; roughness 0.21; clearcoat 0.8 }
-material Neon physical { color #ff7937; emissive #ff5c19; emissiveIntensity 4 }
+material Neon physical { color #ff7937; emissive #ff5c19; emissiveIntensity 2.5 }
 material Obsidian physical { color #19263e; roughness 0.23; metalness 0.85 }
 shader Plasma {
   uniform clock float

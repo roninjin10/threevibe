@@ -4,7 +4,7 @@ These frames came from the checked-in examples in a Cloudflare Sandbox using the
 
 | Program | Sampled RGB colors | Largest channel standard deviation | Browser errors |
 | --- | ---: | ---: | ---: |
-| [Atelier](atelier.png) | 42,946 | 82.53 | 0 |
+| [Atelier](atelier.png) | 32,237 | 74.07 | 0 |
 | [Field](field.png) | 1,262 | 51.36 | 0 |
 | [Orbit](orbit.png) | 1,186 | 66.54 | 0 |
 | [Porcelain](porcelain.png) | 8,717 | 39.97 | 0 |
