@@ -1,3 +1,4 @@
+import { invalid } from './invariant.js'
 export brand Dimension = number where (n) => n > 0 && Number.isFinite(n)
 export brand Unit = number where (n) => n >= 0 && n <= 1
 export brand Fov = number where (n) => n > 0 && n < 180
@@ -7,6 +8,15 @@ export error AssetError {
   reason: string
 }
 
-export function dimension(n: Dimension) { return n }
-export function unit(n: Unit) { return n }
-export function fov(n: Fov) { return n }
+export function dimension(n: number): Dimension {
+  if (n is Dimension) return n
+  return invalid("Invalid Dimension")
+}
+export function unit(n: number): Unit {
+  if (n is Unit) return n
+  return invalid("Invalid Unit")
+}
+export function fov(n: number): Fov {
+  if (n is Fov) return n
+  return invalid("Invalid Fov")
+}

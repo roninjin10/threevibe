@@ -1,0 +1,23 @@
+geometry Loop torusKnot { radius 1; tube 0.34; segments 112 }
+material Copper physical { color #f97743; metalness 0.86; roughness 0.21; clearcoat 0.7 }
+mesh Knot { geometry Loop; material Copper; shadows true; pos 0 0.22 0 }
+geometry Plinth cylinder { radius 2.3; height 0.35; segments 128 }
+material Slate standard { color #223853; roughness 0.36; metalness 0.4 }
+mesh Base { geometry Plinth; material Slate; pos 0 -1.63 0; shadows true }
+geometry Tile plane { width 80; height 80 }
+mesh Floor { geometry Tile; material Slate; rot -1.5708 0 0; pos 0 -1.81 0; shadows true }
+light Key directional { pos 4 6 3; intensity 3; shadows true }
+light Rim point { color #61d9ff; pos -3 2 -1; intensity 45 }
+camera Eye perspective { pos 3 2.1 7; fov 36; orbit true }
+scene Foundry {
+  background #101c36
+  fog #101c36 8 19
+  environment studio
+  camera Eye
+  roots Knot Base Floor Key Rim
+  state phase 0
+  on frame(dt, t) {
+    phase += dt * 0.3
+    ctx.get(Knot).rotation.y = phase
+  }
+}
