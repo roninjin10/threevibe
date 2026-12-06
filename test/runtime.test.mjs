@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Effect, Exit } from "effect";
+import * as T from "three";
+import {
+  mount,
+  define,
+  loadTexture,
+  dimension,
+  unit,
+  fov,
+  AssetError,
+} from "../dist/runtime.js";
+
+test("JS callers pass through real Vibe refinements", () => {
+  assert.equal(dimension(0.1), 0.1);
+  for (const f of [() => dimension(0), () => unit(1.01), () => fov(180)])
+    assert.throws(f, RangeError);
+});
+function fixture(failure = false) {
+  const disposed = [];
+  function track(x, name) {
+    x.addEventListener("dispose", () => disposed.push(name));
+    return x;
+  }
+  const renderer = () => ({
+    shadowMap: {},
+    dispose: () => disposed.push("renderer"),
+    render() {},
+    setSize() {},
+  });
+  const camera = define("camera", "Eye", () => ({ kind: "perspective" }));
+  const texture = define("texture", "Map", () => ({ url: "wood.png" }));
+  const geometry = define("geometry", "G", () => ({
+    kind: "custom",
+    make: () => track(new T.BoxGeometry(), "geometry"),
+  }));
+  const surface = define("material", "Wood", () => ({
+    kind: "standard",
+    map: texture,
+  }));
+  const mesh = define("mesh", "M", () => ({ geometry, material: surface }));
+  const other = define("mesh", "Copy", () => ({ geometry, material: surface }));
+  const missing = define("texture", "Gone", () => ({ url: "missing.png" }));
+  const broken = define("material", "Broken", () => ({
+    kind: "toon",
+    map: missing,
+  }));
+  const third = define("mesh", "Third", () => ({ geometry, material: broken }));
+  const spec = define("scene", "Demo", () => ({
+    camera,
+    roots: failure ? [mesh, other, third] : [mesh, other],
+    frame: (ctx) => {
+      let n = 0;
+      return () => {
+        ctx.get(mesh).rotation.x = ++n;
+      };
+    },
+  }));
+  const options = {
+    renderer,
+    load: async (url) => {
+      if (url === "missing.png") throw Error("404");
+      return track(new T.Texture(), "texture");
+    },
+  };
+  return { spec, options, disposed, mesh, other, track };
+}
+test("mount shares GPU resources, isolates state and releases in reverse order", async () => {
+  const { spec, options, disposed, mesh, other, track } = fixture();
+  for (let i = 0; i < 2; i++) {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const view = yield* mount(spec, options);
+          const a = view.get(mesh),
+            b = view.get(other);
+          assert.equal(a.geometry, b.geometry);
+          assert.equal(a.material, b.material);
+          track(a.material, "material");
+          view.own(view.own(track(new T.WebGLRenderTarget(4, 4), "target")));
+          view.resize(800, 400);
+          assert.equal(view.camera.aspect, 2);
+          view.draw(0, 0);
+          assert.equal(a.rotation.x, 1);
+          view.draw(1, 1);
+          assert.equal(a.rotation.x, 2);
+          assert.deepEqual(disposed, []);
+        }),
+      ),
+    );
+    assert.deepEqual(disposed.splice(0), [
+      "target",
+      "material",
+      "texture",
+      "geometry",
+      "renderer",
+    ]);
+  }
+});
+test("texture rejection is typed, and partial mount closes material and geometry", async (t) => {
+  const { spec, options, disposed } = fixture(true);
+  const dispose = t.mock.method(T.MeshStandardMaterial.prototype, "dispose");
+  const error = await Effect.runPromise(
+    Effect.flip(Effect.scoped(mount(spec, options))),
+  );
+  assert.ok(error instanceof AssetError);
+  assert.equal(error.url, "missing.png");
+  assert.match(error.reason, /404/);
+  assert.equal(dispose.mock.callCount(), 1);
+  assert.deepEqual(disposed, ["texture", "geometry", "renderer"]);
+});
+test("a render defect also releases the scope", async () => {
+  const { spec, options, disposed } = fixture();
+  const exit = await Effect.runPromiseExit(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const view = yield* mount(spec, options);
+        view.renderer.render = () => {
+          throw Error("context lost");
+        };
+        view.draw(0, 0);
+      }),
+    ),
+  );
+  assert.ok(Exit.isFailure(exit));
+  assert.deepEqual(disposed, ["texture", "geometry", "renderer"]);
+});
