@@ -1,0 +1,35 @@
+import * as THREE from "three"
+import { loadTexture } from "threevibe"
+
+export brand Samples = number where (n) => n >= 8
+export error EmptyProfile { label: string }
+export effect function fetchGlaze(url: string) {
+  if (url.length === 0) throw new EmptyProfile({label: "glaze"})
+  return try loadTexture(url)
+}
+function porcelain() {
+  const points = Array.from({length: 91}, (_, i) => {
+    const v = i / 90
+    const r = 0.58 + 0.38 * Math.sin(v * 5.5) + 0.16 * v + 0.03 * Math.cos(v * 90)
+    return new THREE.Vector2(r, 2.9 * v)
+  })
+  points.push(new THREE.Vector2(0.38, 2.9), new THREE.Vector2(0.32, 2.3))
+  return new THREE.LatheGeometry(points, 128)
+}
+geometry Clay custom { make porcelain }
+material Jade physical { color #1b9584; clearcoat 0.9; roughness 0.26 }
+material Rose physical { color #fa7859; clearcoat 0.85; roughness 0.32 }
+material Sand standard { color #f3c39c; roughness 0.85 }
+mesh Tall { geometry Clay; material Jade; pos -0.35 0 -0.5; shadows true }
+mesh Low { geometry Clay; material Rose; pos 1.15 0 0.4; scale 0.78 0.62 0.78; shadows true }
+mesh Small { geometry Clay; material Sand; pos -1.45 0 0.7; scale 0.6 0.41 0.6; shadows true }
+geometry Ground plane { width 100; height 100 }
+mesh Table { geometry Ground; material Sand; rot -1.570796 0 0; shadows true }
+light Window directional { pos -4 6 3; intensity 3.8; shadows true }
+light Bounce hemisphere { color #fff2dc; ground #de835c; intensity 0.65 }
+camera Eye orthographic { pos 3 4 9; lookAt 0 1.3 0; size 4.1; orbit true }
+scene StillLife {
+  environment studio
+  camera Eye
+  roots Tall Low Small Table Window Bounce
+}

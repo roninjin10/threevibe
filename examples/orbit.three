@@ -1,0 +1,36 @@
+import * as THREE from "three"
+
+function scatter(i: number, star: THREE.Object3D) {
+  const angle = 2.399963 * i
+  const r = 7 + 11 * Math.pow(i / 1700, 0.5)
+  star.position.set(r * Math.sin(angle), 7 * Math.cos(31.27 * i), r * Math.cos(angle))
+  star.scale.setScalar(0.3 + 0.7 * Math.pow(Math.cos(i * 47), 8))
+}
+geometry Dust icosahedron { radius 0.024 }
+material Glow standard { emissive #ffeed0 }
+instanced Stars { geometry Dust; material Glow; count 1700; layout scatter }
+geometry Core sphere { radius 1.3 }
+geometry Satellite sphere { radius 0.29 }
+geometry Halo torus { radius 2; tube 0.09; segments 160 }
+geometry Wire torus { radius 2.26; tube 0.022; segments 160 }
+material Ocean toon { color #46bccf }
+material Ochre standard { color #ffa43d; emissive #9f471a }
+mesh Planet { geometry Core; material Ocean }
+mesh Band { geometry Halo; material Ochre }
+mesh Threadline { geometry Wire; material Glow }
+mesh Moon { geometry Satellite; material Ochre; pos 3.1 0 0 }
+group Axis { children Moon }
+group Rings { children Band Threadline; rot 1.19 0.45 0 }
+group System { children Planet Rings Axis; rot 0 0 -0.25 }
+light Key directional { pos -3 5 2; intensity 3.4 }
+light Fill ambient { color #828bff; intensity 0.72 }
+camera Lens perspective { pos 0 1 8; fov 33; orbit true }
+scene Solstice {
+  camera Lens
+  background #0c0b21
+  roots System Stars Key Fill
+  on frame(dt, t) {
+    ctx.get(Axis).rotation.y = 0.46 * t
+    ctx.get(Stars).rotation.y = -0.02 * t
+  }
+}

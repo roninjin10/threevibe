@@ -1,0 +1,30 @@
+import * as THREE from "three"
+
+function tide(i: number, node: THREE.Object3D) {
+  const x = i % 45 - 22
+  const z = Math.floor(i / 45) - 22
+  const r = Math.hypot(x, z)
+  const h = 0.3 + 2.3 * Math.pow(0.5 + 0.5 * Math.cos(0.64 * r + 0.16 * x), 2)
+  node.position.set(x * 0.36, h / 2, z * 0.36)
+  node.scale.set(1, h, 1)
+}
+geometry Reed cylinder { radius 0.145; segments 6 }
+material Ice standard { color #a7e5fa; roughness 0.34; metalness 0.25 }
+instanced Chorus {
+  geometry Reed
+  material Ice
+  count 2025
+  layout tide
+}
+light Sunset directional { color #ff9066; intensity 4; pos 5 2 0 }
+light Moon directional { color #36bcff; intensity 4; pos -5 3 1 }
+light Sky hemisphere { color #a6b5ff; ground #201930; intensity 0.75 }
+camera Lens orthographic { pos 8 8 10; lookAt 0 1 0; size 8; orbit true }
+scene Tides {
+  camera Lens
+  background #162237
+  roots Chorus Sunset Moon Sky
+  on frame(dt, t) {
+    ctx.get(Chorus).rotation.y = t * 0.04
+  }
+}

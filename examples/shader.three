@@ -1,0 +1,48 @@
+import { ShaderMaterial } from "three"
+
+shader Marbling {
+  uniform clock float
+  uniform ink vec3
+  vertex `
+    varying vec3 v;
+    varying vec3 eye;
+    void main() {
+      v = position;
+      eye = normalMatrix * normal;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }
+  `
+  fragment `
+    varying vec3 v;
+    varying vec3 eye;
+    void main() {
+      vec3 p = normalize(v);
+      for (float i = 1.; i < 6.; i++) {
+        p += .38/i * sin(3.4*i*p.yzx + .32*clock + vec3(1,3,5));
+      }
+      float d = 6.5*p.y + 3.*p.x;
+      vec3 dye = .52 + .48*cos(d + ink);
+      float gold = smoothstep(.87,.99,cos(d*3.));
+      float rim = pow(1.-max(0.,normalize(eye).z),2.);
+      vec3 c = mix(dye*dye,vec3(1.,.81,.45),gold*.94);
+      gl_FragColor = vec4(c*(.58+.42*eye.z) + rim*vec3(.4,.72,1.),1.);
+    }
+  `
+}
+material Silk shader {
+  shader Marbling
+  bind clock 0
+  bind ink 0 2.1 3.7
+}
+geometry Globe sphere { radius 1.65; segments 128 }
+mesh Pearl { geometry Globe; material Silk }
+camera Eye perspective { pos 0 0 6; fov 38 }
+scene Iris {
+  background #0c0922
+  camera Eye
+  roots Pearl
+  on frame(dt, t) {
+    const silk = ctx.get(Silk)
+    if (silk instanceof ShaderMaterial) silk.uniforms.clock.value = t
+  }
+}
