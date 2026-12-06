@@ -2,7 +2,5 @@ node_modules/
 dist/
 .threevibe/
 .vibe/
-*.d.vibe.ts
+.vibelang-sidecar-*.owner
 *.three.vibe
-*.three.vibe.js
-*.d.ts

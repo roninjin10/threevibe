@@ -15,5 +15,8 @@
   },
   "include": [
     "src"
-  ]
+  ],
+  "vibe": {
+    "sidecarDir": ".vibe/declarations"
+  }
 }
