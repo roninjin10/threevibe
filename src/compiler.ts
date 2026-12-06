@@ -153,6 +153,7 @@ export function lower({
     const n = name(),
       kind = variants[type] ? name() : "",
       line = start.line;
+    if (n === "__tv") fail(line, "__tv is reserved for the runtime import");
     if (decls.has(n)) fail(line, "Duplicate declaration " + n);
     if (variants[type] && !Object.hasOwn(variants[type], kind))
       fail(line, "Unknown " + type + " " + kind);
@@ -169,7 +170,8 @@ export function lower({
     };
     decls.set(n, d);
     expect("{");
-    const state = new Map<string, number>();
+    const state = new Map<string, number>(),
+      numeric = new Map<string, number>();
     let frame: { start: Token; end: Token } | undefined;
     while (peek() !== "}") {
       if (peek() === ";") {
@@ -227,8 +229,11 @@ export function lower({
       let code: string;
       if (["uniform", "bind", "state"].includes(k)) {
         const keyName = ident(a[0]);
+        if (keyName === "__proto__") fail(L, "Reserved name __proto__");
         if (a.length < 2) fail(L, "Missing " + k + " value");
         if (k === "uniform") {
+          if (!/^[A-Za-z_]\w*$/.test(keyName) || keyName.startsWith("gl_"))
+            fail(L, "Invalid GLSL uniform " + keyName);
           arity(2);
           if (
             !["float", "vec2", "vec3", "vec4", "sampler2D"].includes(a[1].value)
@@ -238,6 +243,8 @@ export function lower({
           d.uniforms.set(keyName, a[1].value);
         } else if (k === "state") {
           arity(2);
+          if (["ctx", "dt", "t"].includes(keyName))
+            fail(L, "Reserved frame name " + keyName);
           if (state.has(keyName)) fail(L, "Duplicate state " + keyName);
           state.set(keyName, number(a[1]));
         } else {
@@ -292,6 +299,7 @@ export function lower({
           code = q(v.slice(1, -1));
         } else {
           const x = number(a[0]);
+          numeric.set(k, x);
           code = String(x);
           if (["roughness", "metalness", "clearcoat"].includes(k)) {
             if (x < 0 || x > 1) fail(L, k + " must be in [0, 1]");
@@ -342,8 +350,7 @@ export function lower({
       if (!d.props.has(field)) fail(line, n + " needs " + field);
     }
     if (type === "camera") {
-      const plane = (k: string, f: number) =>
-        Number(d.props.get(k)?.slice(15, -1) ?? f);
+      const plane = (k: string, f: number) => numeric.get(k) ?? f;
       if (plane("near", 0.1) >= plane("far", 1000))
         fail(line, "Camera requires near < far");
     }

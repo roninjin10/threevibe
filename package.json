@@ -17,7 +17,9 @@
   "scripts": {
     "build": "vibe",
     "test": "node --test test/*.test.mjs",
-    "evidence": "node bin/threevibe.mjs render examples/*.three"
+    "evidence": "node bin/threevibe.mjs render examples/*.three",
+    "webgl": "npm run evidence && node test/lifecycle.mjs",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "effect": "4.2.0",
@@ -31,5 +33,16 @@
   "devDependencies": {
     "@types/node": "24",
     "prettier": "3"
+  },
+  "repository": "github:roninjin10/threevibe",
+  "files": [
+    "bin",
+    "dist",
+    "SKILL.md",
+    "docs/language.md",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=24"
   }
 }

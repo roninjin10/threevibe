@@ -29,7 +29,11 @@ async function compile() {
   const root = resolve(".threevibe");
   const inputs = files.map((path) => {
     const file = relative(".", resolve(path));
-    if (!file.endsWith(".three") || file.startsWith(".."))
+    if (
+      !file.endsWith(".three") ||
+      file.startsWith("..") ||
+      file.startsWith(".threevibe/")
+    )
       throw Error("Expected .three file inside current directory");
     const source = read(file, "utf8"),
       result = lower({ source, fileName: file });
@@ -48,7 +52,7 @@ async function compile() {
     return;
   }
   mkdirSync(root, { recursive: true });
-  const project = join(root, "tsconfig.json");
+  const project = join(root, "tsconfig-" + process.pid + ".json");
   write(
     project,
     q({
@@ -76,7 +80,10 @@ async function compile() {
       write(x.temp, x.code, { flag: "wx" });
       created.push(x.temp);
     }
-    const vibe = resolve(home, "../node_modules/.bin/vibe");
+    const vibe = join(
+      dirname(fileURLToPath(import.meta.resolve("vibelang/package.json"))),
+      "bin/vibelang",
+    );
     const run = spawnSync(
       vibe,
       [
@@ -95,6 +102,7 @@ async function compile() {
       );
   } finally {
     for (const file of created) unlinkSync(file);
+    unlinkSync(project);
   }
   for (const x of inputs) {
     if (cmd === "check") {
