@@ -21,6 +21,7 @@ jobs:
       - run: node bin/threevibe.mjs check examples/*.three
       - run: npx playwright install --with-deps chromium
       - run: npm run evidence
+      - run: node test/lifecycle.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: webgl-frames

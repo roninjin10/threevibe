@@ -2,14 +2,14 @@ import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-export async function capture(html, png) {
+export function launch() {
   const executablePath =
     process.env.CHROMIUM_PATH ||
     [
       chromium.executablePath(),
       "/ms-playwright/chromium-1248/chrome-linux64/chrome",
     ].find((p) => existsSync(p));
-  const browser = await chromium.launch({
+  return chromium.launch({
     executablePath,
     args: [
       "--use-gl=angle",
@@ -17,6 +17,9 @@ export async function capture(html, png) {
       "--enable-unsafe-swiftshader",
     ],
   });
+}
+export async function capture(html, png) {
+  const browser = await launch();
   try {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 800 },
