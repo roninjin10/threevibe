@@ -24,17 +24,17 @@
   },
   "dependencies": {
     "@types/three": "0.187.0",
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "esbuild": "0.28.2",
-    "playwright": "1.65.2",
+    "playwright": "1.66.1",
     "three": "0.187.0",
     "vibelang": "0.0.16",
     "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
-    "@types/node": "24",
-    "prettier": "3",
-    "vite": "^8.4.1"
+    "@types/node": "26.6.12",
+    "prettier": "3.10.3",
+    "vite": "^8.4.4"
   },
   "repository": "github:roninjin10/threevibe",
   "files": [
@@ -45,6 +45,6 @@
     "examples"
   ],
   "engines": {
-    "node": ">=24"
+    "node": ">=26.15.1"
   }
 }

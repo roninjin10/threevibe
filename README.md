@@ -28,7 +28,7 @@ scene Foundry {
 
 ## First frame
 
-Use Node 24 and an ESM project. From this repository's root, `npm ci` builds the compiler and runtime through the `prepare` script.
+Use Node 26.15.1 and an ESM project. From this repository's root, `npm ci` builds the compiler and runtime through the `prepare` script.
 
 ```sh
 npm ci

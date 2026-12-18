@@ -9,7 +9,7 @@ A `.three` file is a VibeLang module. Spend the scene syntax on geometry, materi
 
 ## Get a frame first
 
-Use Node 24. From the repository root run `npm ci` and `node bin/threevibe.mjs help`. In a project with the built package installed, use `npx threevibe`. The source release supports `npm pack`. Read `docs/language.md` for every property.
+Use Node 26.15.1. From the repository root run `npm ci` and `node bin/threevibe.mjs help`. In a project with the built package installed, use `npx threevibe`. The source release supports `npm pack`. Read `docs/language.md` for every property.
 
 Choose a starting point by the visual result.
 
