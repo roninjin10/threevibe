@@ -69,9 +69,9 @@ async function compile(watch) {
       });
       write(
         html,
-        "<!doctype html><meta charset=utf-8><title>" +
+        "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>" +
           scene +
-          "</title><style>body{margin:0;background:#111;color:white}canvas{display:block;width:100vw;height:100vh}</style><body><script>" +
+          "</title><style>body{margin:0;background:#111;color:white;color-scheme:dark}canvas{display:block;width:100vw;height:100vh;height:100dvh}</style><body><script>" +
           bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script") +
           "</script>",
       );

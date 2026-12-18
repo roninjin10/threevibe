@@ -40,6 +40,7 @@ export function preview(scene) {
             resume(Effect.die(e));
           }
         }
+        canvas.setAttribute("aria-label", document.title);
         document.body.append(canvas);
         addEventListener("pagehide", close);
         addEventListener("resize", resize);

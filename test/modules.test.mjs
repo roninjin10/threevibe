@@ -170,6 +170,7 @@ test(
     assert.ok(url);
     const initial = await (await fetch(url)).text();
     assert.match(initial, /EventSource/);
+    assert.match(initial, /width=device-width/);
     const events = (await fetch(url + "/events")).body
       .pipeThrough(new TextDecoderStream())
       .getReader();

@@ -34,6 +34,7 @@ try {
     pathToFileURL(".threevibe/preview/examples/studio.html").href,
   );
   await page.waitForFunction(() => window.ready);
+  assert.equal(await page.locator("canvas").getAttribute("aria-label"), await page.title());
   await page.mouse.move(240, 150);
   await page.mouse.down();
   await page.mouse.move(300, 160, { steps: 3 });
