@@ -126,3 +126,14 @@ test("a render defect also releases the scope", async () => {
   assert.ok(Exit.isFailure(exit));
   assert.deepEqual(disposed, ["texture", "geometry", "renderer"]);
 });
+
+test("define defers recipe evaluation and reads current values each time", () => {
+  let reads = 0;
+  const geometry = define("geometry", "Box", () => ({
+    kind: "box",
+    width: dimension(++reads),
+  }));
+  assert.equal(reads, 0);
+  assert.equal(geometry.read().width, 1);
+  assert.equal(geometry.read().width, 2);
+});
