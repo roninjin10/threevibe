@@ -39,7 +39,16 @@ node bin/threevibe.mjs dev knot.three
 
 Try `roughness 1.2` or `material Coper`. Both fail before Chromium starts. Inside the frame body, try `ctx.get(Knot).rotaton`. The real Vibe checker reports the misspelled property on its original `.three` line.
 
-For another project, run `npm pack` here, install the resulting tarball with `npm install /path/to/threevibe-0.1.0.tgz`, then use `npx threevibe`. This is an alpha source release. The lockfile pins VibeLang and its runtime to 0.0.16, Effect to 4.2.0 and Three.js to 0.187.0.
+This alpha source release pins VibeLang and its runtime to 0.0.16, Effect to 4.2.1 and Three.js to 0.187.0 in the [package manifest](package.json) and [lockfile](package-lock.json).
+
+To try it in another ESM project, run `npm pack` in this checkout after `npm ci`. Copy the tarball and `knot.three` into the other project's root, then run
+
+```sh
+npm install ./threevibe-0.1.0.tgz
+npx --no-install threevibe check knot.three
+```
+
+Expect `checked knot.three`. Run `npx --no-install threevibe dev knot.three` to open the same preview server.
 
 ## Build an interactive scene
 
