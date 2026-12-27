@@ -137,3 +137,46 @@ test("define defers recipe evaluation and reads current values each time", () =>
   assert.equal(geometry.read().width, 1);
   assert.equal(geometry.read().width, 2);
 });
+
+test("frame hooks update the mounted shader uniform before each render", async () => {
+  const camera = define("camera", "Eye", () => ({ kind: "perspective" }));
+  const shader = define("shader", "Pulse", () => ({
+    vertex: "void main() {}",
+    fragment: "void main() {}",
+    uniforms: { clock: "float" },
+  }));
+  const material = define("material", "Animated", () => ({
+    kind: "shader",
+    shader,
+    bindings: { clock: 0 },
+  }));
+  const geometry = define("geometry", "Box", () => ({ kind: "box" }));
+  const mesh = define("mesh", "Mesh", () => ({ geometry, material }));
+  const scene = define("scene", "Scene", () => ({
+    camera,
+    roots: [mesh],
+    frame: (ctx) => (_dt, time) => ctx.uniform(material, "clock", time),
+  }));
+  const seen = [];
+  const renderer = () => ({
+    shadowMap: {},
+    dispose() {},
+    setSize() {},
+    render(root) {
+      root.traverse((node) => {
+        if (node.isMesh) seen.push(node.material.uniforms.clock.value);
+      });
+    },
+  });
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const view = yield* mount(scene, { renderer });
+        assert.equal(view.get(mesh).material.uniforms.clock.value, 0);
+        view.draw(0.25, 1.5);
+        view.draw(0.5, 2);
+        assert.deepEqual(seen, [1.5, 2]);
+      }),
+    ),
+  );
+});
