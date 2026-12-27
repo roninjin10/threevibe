@@ -127,6 +127,30 @@ test("a render defect also releases the scope", async () => {
   assert.deepEqual(disposed, ["texture", "geometry", "renderer"]);
 });
 
+test("a frame defect stops rendering and releases the scope", async () => {
+  const { spec, options, disposed } = fixture();
+  const calls = [];
+  const scene = define("scene", "ThrowingFrame", () => ({
+    ...spec.read(),
+    frame: () => () => {
+      calls.push("frame");
+      throw Error("frame failed");
+    },
+  }));
+  const exit = await Effect.runPromiseExit(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const view = yield* mount(scene, options);
+        view.renderer.render = () => calls.push("render");
+        view.draw(0, 0);
+      }),
+    ),
+  );
+  assert.ok(Exit.isFailure(exit));
+  assert.deepEqual(calls, ["frame"]);
+  assert.deepEqual(disposed, ["texture", "geometry", "renderer"]);
+});
+
 test("define defers recipe evaluation and reads current values each time", () => {
   let reads = 0;
   const geometry = define("geometry", "Box", () => ({
