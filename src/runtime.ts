@@ -371,9 +371,15 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
       if (!cache.has(r)) throw new Error(r.name + " is outside this scene");
       return cache.get(r) as Instances[K];
     }
-    const cam = config.camera.read(),
-      near = cam.near ?? 0.1,
-      far = cam.far ?? 1000;
+    const cam = config.camera.read();
+    const { near = 0.1, far = 1000 } = cam;
+    if (
+      !Number.isFinite(near) ||
+      !Number.isFinite(far) ||
+      near <= 0 ||
+      near >= far
+    )
+      throw new RangeError("Camera requires finite planes with 0 < near < far");
     const camera =
       cam.kind === "perspective"
         ? new T.PerspectiveCamera(cam.fov ?? 45, 1, near, far)

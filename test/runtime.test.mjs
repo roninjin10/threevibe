@@ -66,6 +66,29 @@ function fixture(failure = false) {
   };
   return { spec, options, disposed, mesh, other, track };
 }
+for (const kind of ["perspective", "orthographic"]) {
+  test(kind + " checks clipping planes before rendering direct recipes", async () => {
+    for (const planes of [
+      { near: 0 },
+      { far: 0.1 },
+      { near: 1001 },
+      { near: 2, far: 1 },
+      { near: NaN },
+      { far: Infinity },
+    ]) {
+      const { spec, options, disposed } = fixture();
+      const scene = define("scene", "InvalidPlanes", () => ({
+        ...spec.read(),
+        camera: define("camera", "Eye", () => ({ kind, ...planes })),
+      }));
+      await assert.rejects(
+        Effect.runPromise(Effect.scoped(mount(scene, options))),
+        /0 < near < far/,
+      );
+      assert.deepEqual(disposed, ["renderer"]);
+    }
+  });
+}
 test("mount shares GPU resources, isolates state and releases in reverse order", async () => {
   const { spec, options, disposed, mesh, other, track } = fixture();
   for (let i = 0; i < 2; i++) {
