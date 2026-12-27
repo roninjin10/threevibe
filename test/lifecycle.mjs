@@ -84,6 +84,33 @@ try {
     clicks: 1,
   });
   assert.deepEqual(errors, []);
+  const clicking = await browser.newPage({
+    viewport: { width: 400, height: 250 },
+  });
+  clicking.on("pageerror", (e) => errors.push(e.message));
+  clicking.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const clickBundle = await build({
+    entryPoints: ["test/click.browser.mjs"],
+    bundle: true,
+    write: false,
+    platform: "browser",
+  });
+  await clicking.addScriptTag({ content: clickBundle.outputFiles[0].text });
+  await clicking.waitForFunction(() => window.ready);
+  await clicking.mouse.move(200, 125);
+  await clicking.mouse.down();
+  await clicking.mouse.move(260, 125, { steps: 3 });
+  await clicking.mouse.up();
+  assert.equal(await clicking.evaluate(() => window.clicks), 0);
+  await clicking.mouse.click(200, 125);
+  assert.equal(await clicking.evaluate(() => window.clicks), 1);
+  await clicking.evaluate(() => {
+    window.finish();
+    return window.finished;
+  });
+  assert.deepEqual(errors, []);
   console.log("Atelier WebGL, picking and cleanup verified", released);
   console.log("Interactive preview resized and unmounted cleanly");
   console.log("WebGL2 animation and scoped disposal verified", counts);

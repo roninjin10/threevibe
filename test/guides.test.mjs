@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
+test("documented Node versions match the package engine", () => {
+  const { engines } = JSON.parse(readFileSync("package.json", "utf8"));
+  const minimum = engines.node.replace(/^>=/, "");
+  for (const doc of ["README.md", "SKILL.md", "docs/language.md"]) {
+    const versions = [
+      ...readFileSync(doc, "utf8").matchAll(/\bNode (\d+(?:\.\d+)*)/g),
+    ].map((match) => match[1]);
+    assert.ok(versions.length, doc);
+    for (const version of versions) assert.equal(version, minimum, doc);
+  }
+});
+
 test("every ThreeVibe and Vibe example in the guides typechecks", (t) => {
   const dir = mkdtempSync("guides-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));

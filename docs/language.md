@@ -185,6 +185,8 @@ scene Demo {
 
 Click and pointer movement raycast from canvas coordinates. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. Hover fires on movement over a hit. Both listeners close with the scope.
 
+With `orbit true`, dragging more than 4 CSS pixels moves the camera without firing `on click`.
+
 A postprocess recipe builds a RenderPass, optional UnrealBloomPass and OutputPass. Bloom takes nonnegative strength, radius and threshold. Tone mapping accepts `none`, `linear`, `reinhard`, `cineon`, `aces` (default) and `agx`. Exposure is nonnegative and defaults to 1. The view resizes its composer with the renderer and releases passes and buffers at scope close.
 
 ## TypeScript and Effect
@@ -208,7 +210,7 @@ const png = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
 
 ## Compiler and output
 
-Run from an ESM project root with Node 24. `lower` prints Vibe source. `check` and `build` create temporary sibling `name.three.vibe` files with exclusive creation to preserve relative imports. The CLI removes its temporary files on exit. An existing sibling blocks compilation. For a file at `examples/x.three`, look under `.threevibe/` for the following outputs.
+Run from an ESM project root with Node 26.15.1 or newer. `lower` prints Vibe source. `check` and `build` create temporary sibling `name.three.vibe` files with exclusive creation to preserve relative imports. The CLI removes its temporary files on exit. An existing sibling blocks compilation. For a file at `examples/x.three`, look under `.threevibe/` for the following outputs.
 
 | Path | Contents |
 | --- | --- |

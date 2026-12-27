@@ -5,7 +5,7 @@ import {
   mkdirSync,
   unlinkSync,
 } from "node:fs";
-import { resolve, relative, dirname, join } from "node:path";
+import { resolve, relative, dirname, join, isAbsolute, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +26,7 @@ type Input = LowerOutput & {
 export function compileProject(
   files: string[],
   cmd: string,
-  watch: (file: string) => void = () => {},
+  watch?: (file: string) => void,
   overrides = new Map<string, string>(),
 ) {
   const root = resolve(".threevibe");
@@ -46,7 +46,7 @@ export function compileProject(
       throw Error("Expected .three file inside current directory: " + file);
     const known = graph.get(file);
     if (known) return known;
-    watch(resolve(file));
+    watch?.(resolve(file));
     const source = overrides.get(resolve(file)) ?? read(file, "utf8");
     const edges: Edges = new Map(),
       aliases = new Map<string, string>();
@@ -152,14 +152,38 @@ export function compileProject(
         project,
         "--pretty",
         "false",
+        ...(watch ? ["--listFiles"] : []),
         ...(cmd === "check" ? ["--noEmit"] : []),
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
     );
     if (run.error) throw run.error;
+    // Let Vibe resolve transitive helpers, including .js imports backed by
+    // .ts files. Collect the source list even when type checking failed.
+    let diagnostics = run.stdout;
+    if (watch) {
+      diagnostics = run.stdout
+        .split(/\r?\n/)
+        .filter((line) => {
+          if (line.startsWith("bundled:///")) return false;
+          if (!isAbsolute(line) || !/\.(?:[cm]?[jt]sx?|vibe)$/i.test(line))
+            return true;
+          const parts = relative(".", line).split(sep);
+          if (
+            parts[0] !== ".." &&
+            parts[0] !== ".threevibe" &&
+            !parts.includes("node_modules") &&
+            !line.endsWith(".three.vibe") &&
+            !/\.d\.[cm]?ts$/.test(line)
+          )
+            watch(line);
+          return false;
+        })
+        .join("\n");
+    }
     if (run.status !== 0)
       throw Error(
-        (run.stdout + run.stderr).replaceAll(".three.vibe(", ".three("),
+        (diagnostics + run.stderr).replaceAll(".three.vibe(", ".three("),
       );
   } finally {
     for (const file of created) unlinkSync(file);

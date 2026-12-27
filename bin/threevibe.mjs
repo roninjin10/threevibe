@@ -100,6 +100,13 @@ async function main() {
   if (live) await serve(port, compile);
   else await compile();
 }
+// Compilation is synchronous. Handling these signals defers termination until
+// its finally block has removed the temporary files. serve() has its own.
+if (!live)
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      if (!process.listenerCount(signal)) process.kill(process.pid, signal);
+    });
 main().catch((e) => {
   console.error(e.message);
   process.exitCode = 1;

@@ -24,7 +24,9 @@ export function lex(source: string) {
       // regular expression must not change the enclosing declaration depth.
       if (
         value === "/" &&
-        /^(?:=|>|return|\(|,|:|!|\[)$/.test(tokens.at(-1)?.value ?? "=")
+        /^(?:=|>|return|\(|,|:|!|\[|&|\||\?|\{|\}|;)$/.test(
+          tokens.at(-1)?.value ?? "=",
+        )
       ) {
         const literal = source
           .slice(start)

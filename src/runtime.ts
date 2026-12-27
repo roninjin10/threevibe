@@ -542,12 +542,17 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
     const events = config.events?.(ctx);
     const frame = events?.frame ?? config.frame?.(ctx);
     const canvas = renderer.domElement;
+    let dragged = false;
     function listen(
       type: "click" | "pointermove",
       handler: (hit: Hit) => void,
     ) {
       const ray = new T.Raycaster();
       function pick(e: MouseEvent) {
+        if (type === "click" && dragged) {
+          dragged = false;
+          return;
+        }
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         world.updateMatrixWorld();
@@ -579,6 +584,28 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
       }
       canvas.addEventListener(type, pick);
       own({ dispose: () => canvas.removeEventListener(type, pick) });
+    }
+    if (events?.click && controls) {
+      // Browsers also send click after a drag that ends on the same canvas.
+      let x = 0,
+        y = 0;
+      const press = (e: PointerEvent) => {
+        x = e.clientX;
+        y = e.clientY;
+        dragged = false;
+      };
+      const move = (e: PointerEvent) => {
+        if (e.buttons && Math.hypot(e.clientX - x, e.clientY - y) > 4)
+          dragged = true;
+      };
+      canvas.addEventListener("pointerdown", press);
+      canvas.addEventListener("pointermove", move);
+      own({
+        dispose() {
+          canvas.removeEventListener("pointerdown", press);
+          canvas.removeEventListener("pointermove", move);
+        },
+      });
     }
     if (events?.click) listen("click", events.click);
     if (events?.hover) listen("pointermove", events.hover);

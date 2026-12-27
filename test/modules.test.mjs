@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { createInterface } from "node:readline";
 import { Effect } from "effect";
 import * as T from "three";
@@ -148,11 +155,37 @@ test("Vite hooks compile the current buffer and track transitive imports", (t) =
   assert.deepEqual(watched, [id, resolve(middle), resolve(leaf)]);
   assert.deepEqual(result.map.sources, [id]);
 });
+test("Vite tracks a helper that fails the initial type check", (t) => {
+  const { dir, entry } = fixture(t);
+  const helper = resolve(dir, "math.ts");
+  writeFileSync(helper, 'export const n: number = "bad"');
+  const source =
+    'import { n } from "./math.js"\n' + readFileSync(entry, "utf8");
+  const watched = new Set();
+  assert.throws(
+    () =>
+      threevibe().transform.call(
+        { addWatchFile: (file) => watched.add(file) },
+        source,
+        resolve(entry),
+      ),
+    /math\.ts/,
+  );
+  assert.ok(watched.has(helper));
+});
 test(
   "live server reports transitive edits, recovers, reloads and closes",
   { timeout: 45000 },
   async (t) => {
-    const { entry, leaf, shared } = fixture(t);
+    const { dir, entry, leaf, shared } = fixture(t);
+    writeFileSync(dir + "/math.ts", "export const n: number = 2");
+    writeFileSync(dir + "/index.ts", 'export { n } from "./math.js"');
+    writeFileSync(
+      entry,
+      'import { n } from "./index.js"\n' +
+        readFileSync(entry, "utf8") +
+        "\nexport const size: number = n",
+    );
     const child = spawn(
       process.execPath,
       ["bin/threevibe.mjs", "dev", entry, "--port", "0"],
@@ -188,9 +221,46 @@ test(
     writeFileSync(leaf, shared.replace("0.8", "0.42"));
     assert.equal((await next()).reload, true);
     assert.notEqual(await (await fetch(url)).text(), initial);
+    writeFileSync(dir + "/math.ts", "export const n: number = 3");
+    assert.equal((await next()).reload, true);
+    writeFileSync(dir + "/math.ts", 'export const n: number = "bad"');
+    const { error } = await next();
+    assert.match(error, /math\.ts/);
+    assert.doesNotMatch(error, /bundled:\/|node_modules/);
+    writeFileSync(dir + "/math.ts", "export const n: number = 4");
+    assert.equal((await next()).reload, true);
     const exit = once(child, "exit");
     child.kill("SIGTERM");
     assert.deepEqual(await exit, [0, null]);
+  },
+);
+test(
+  "interrupting check removes temporary files and permits another run",
+  { timeout: 45000, skip: process.platform === "win32" },
+  async (t) => {
+    const { leaf } = fixture(t);
+    const child = spawn(
+      process.execPath,
+      ["bin/threevibe.mjs", "check", leaf],
+      { detached: true, stdio: "ignore" },
+    );
+    const exit = once(child, "exit");
+    const running = () => child.exitCode === null && child.signalCode === null;
+    t.after(() => {
+      if (running()) process.kill(-child.pid, "SIGKILL");
+    });
+    const sibling = leaf + ".vibe";
+    while (running() && !existsSync(sibling)) await delay(5);
+    assert.ok(existsSync(sibling), "check exited before it was interrupted");
+    process.kill(-child.pid, "SIGINT");
+    await exit;
+    assert.equal(existsSync(sibling), false);
+    assert.equal(
+      existsSync(".threevibe/tsconfig-" + child.pid + ".json"),
+      false,
+    );
+    const again = run("check", leaf);
+    assert.equal(again.status, 0, again.stderr);
   },
 );
 const renderer = () => ({ shadowMap: {}, dispose() {} });

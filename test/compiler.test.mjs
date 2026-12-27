@@ -35,6 +35,37 @@ test("Vibe stays byte identical including templates and nested scopes", () => {
   ].join("\r\n");
   assert.equal(compile(code).code, code);
 });
+for (const expression of [
+  "s && /[{]/.test(s)",
+  "s || /[{]/.test(s)",
+  "s ? /[{]/.test(s) : false",
+  "{ /[{]/.test(s) }",
+  "{ s; /[{]/.test(s) }",
+  "{ if (s) {} /[{]/.test(s) }",
+])
+  test("regex does not hide the next declaration: " + expression, () => {
+    const { code } = compile(
+      "const has = (s: string) => " + expression + "\ngeometry G box {}",
+    );
+    assert.match(code, /export const G/);
+  });
+test("a closing brace in a regex does not end a hook", () => {
+  const source = [
+    "camera E perspective {}",
+    "light L ambient {}",
+    "scene S { camera E; roots L",
+    "on click(hit) {",
+    "  const closed = hit.name && /}/.test(hit.name)",
+    "  console.log(closed)",
+    "}",
+    "}",
+    "export const tail = 1",
+  ].join("\n");
+  const lines = compile(source).code.split("\n");
+  assert.equal(lines[4], source.split("\n")[4]);
+  assert.equal(lines[5], source.split("\n")[5]);
+  assert.equal(lines[8], "export const tail = 1");
+});
 test("lowering preserves declaration, frame and trailing line numbers", () => {
   const source = [
     "mesh Hero { geometry G; material M }",
