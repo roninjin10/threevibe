@@ -52,6 +52,12 @@ test("Vibe stays byte identical including templates and nested scopes", () => {
   assert.equal(compile(code).code, code);
 });
 for (const expression of [
+  '"" + /[{]/.source',
+  "typeof /[{]/",
+  "s instanceof /[{]/.constructor",
+  "{ throw /[{]/ }",
+  "s * /[{]/.test(s)",
+  "s / /[{]/.source.length",
   "s && /[{]/.test(s)",
   "s || /[{]/.test(s)",
   "s ? /[{]/.test(s) : false",
@@ -65,13 +71,32 @@ for (const expression of [
     );
     assert.match(code, /export const G/);
   });
+test("division chains and ordinary contextual expressions retain their meaning", () => {
+  for (const expression of [
+    "x++ / y / z",
+    "x-- / y / z",
+    "x / y / z",
+    "obj.throw / y / z",
+  ]) {
+    assert.equal(lex(expression).filter((t) => t.value === "/").length, 2);
+  }
+  const ordinary = [
+    "mesh instanceof Object;",
+    "scene in world;",
+    "material as unknown;",
+    "geometry satisfies Shape;",
+  ].join("\n");
+  const { code } = compile(ordinary + "\ngeometry G box {}");
+  assert.ok(code.startsWith(ordinary));
+  assert.match(code, /export const G/);
+});
 test("a closing brace in a regex does not end a hook", () => {
   const source = [
     "camera E perspective {}",
     "light L ambient {}",
     "scene S { camera E; roots L",
     "on click(hit) {",
-    "  const closed = hit.name && /}/.test(hit.name)",
+    '  const closed = "" + /}/.test(hit.name)',
     "  console.log(closed)",
     "}",
     "}",
@@ -121,6 +146,20 @@ test("lowering preserves declaration, frame and trailing line numbers", () => {
 });
 const shader =
   "shader S { uniform tint vec3; vertex `void main(){}`; fragment `void main(){}` }";
+test("shader entry points must be outside comments in each stage", () => {
+  for (const stage of ["vertex", "fragment"]) {
+    const source = (body) =>
+      shader.replace(stage + " `void main(){}`", stage + " `" + body + "`");
+    for (const comment of ["// void main(){}", "/* void main(){} */"])
+      assert.throws(() => compile(source(comment)), /void main/);
+    const body = "// uniform float ignored;\nvoid /* entry */ main(){}";
+    assert.ok(compile(source(body)).code.includes(JSON.stringify(body)));
+    assert.throws(
+      () => compile(source("uniform/**/float illegal; void main(){}")),
+      /Declare uniforms/,
+    );
+  }
+});
 for (const [source, line, re] of [
   ["geometry X sphere {\n radius -2 }", 2, /positive/],
   ["geometry X plane { width 0 }", 1, /positive/],
@@ -181,6 +220,36 @@ function project(t) {
     return { ...p, file };
   };
 }
+test("comments crossing recipe boundaries preserve hooks, semicolons and types", (t) => {
+  const source = [
+    "geometry G sphere {} /* first",
+    "second */ material M standard {}; /* third",
+    "fourth */ mesh Orb {",
+    "  geometry G; material M",
+    "}; /* fifth",
+    "sixth */ camera Eye perspective {}",
+    "/* seventh",
+    "eighth */ scene S { camera Eye; roots Orb",
+    "  on frame(dt, t) {",
+    "    ctx.get(Orb).rotation.x = t",
+    "  }",
+    "} /* ninth",
+    "tenth */",
+    "export const tail = S",
+  ].join("\n");
+  const { code, segments } = compile(source);
+  assert.equal(code.split("\n").length, source.split("\n").length);
+  assert.match(code, /export const G/);
+  assert.match(code, /second \*\/ export const M/);
+  assert.match(code, /; \/\* fifth\nsixth \*\/ export const Eye/);
+  assert.match(code, /\/\* ninth\ntenth \*\//);
+  assert.equal(code.split("\n")[9], source.split("\n")[9]);
+  assert.ok(
+    segments.some((s) => s.source.line === 10 && s.lowered.line === 10),
+  );
+  const result = project(t)(source);
+  assert.equal(result.status, 0, result.stderr);
+});
 test("Vibe emits JS, sidecar and original source map and resolves a sibling TS file", (t) => {
   const run = project(t);
   const probe = run("export const ok = 1");

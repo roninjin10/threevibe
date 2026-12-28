@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
+import { imports } from "./compiler.js";
 import { compileProject } from "./project.js";
 
 export function threevibe() {
@@ -25,12 +26,16 @@ export function threevibe() {
         (file) => this.addWatchFile(file),
         new Map([[resolve(id), code]]),
       );
-      const js = readFileSync(entry.js, "utf8")
-        .replace(
-          /(from\s*|import\s*)(["'])(\.\.?\/[^"'\n]+\.three)\.js\2/g,
-          "$1$2$3$2",
-        )
-        .replace(/\/\/# sourceMappingURL=.*$/m, "");
+      let js = readFileSync(entry.js, "utf8").replace(
+        /(?:^|\r?\n)[ \t]*\/\/# sourceMappingURL=[^\r\n]*\r?\n?$/,
+        "",
+      );
+      // Work backwards so each token still addresses its original span.
+      for (const { token, path } of imports(js, ".three.js").reverse())
+        js =
+          js.slice(0, token.start + 1) +
+          path.slice(0, -".js".length) +
+          js.slice(token.end - 1);
       const map = JSON.parse(readFileSync(entry.js + ".map", "utf8"));
       map.sources = [id];
       return { code: js, map };

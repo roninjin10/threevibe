@@ -10,10 +10,22 @@ export class Diagnostic extends Error {
     super(file + ":" + line + ": " + message);
   }
 }
+// A slash after a value (including a postfix ++ or --) means division.
+// Prefix and binary operators, and keywords like throw, expect an expression.
+function canStartRegex(tokens: Token[]) {
+  const previous = tokens.at(-1)?.value;
+  if (!previous || /^[=><+*/%~^!([{&|?:,;}-]$/.test(previous)) return true;
+  return (
+    tokens.at(-2)?.value !== "." &&
+    /^(?:return|throw|case|typeof|instanceof|in|of|void|delete|yield|await|default|new|do|else)$/.test(
+      previous,
+    )
+  );
+}
 export function lex(source: string) {
   const tokens: Token[] = [];
   const re =
-    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|\s+|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60|[A-Za-z_$][\w$]*|#[\da-zA-Z]+|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|./giy;
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|\s+|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60|[A-Za-z_$][\w$]*|#[\da-zA-Z]+|\+\+|--|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|./giy;
   let line = 1,
     m;
   while ((m = re.exec(source))) {
@@ -22,15 +34,10 @@ export function lex(source: string) {
     if (!/^(?:\s|\/\/|\/\*)/.test(value)) {
       // Skip regex literals in expression position. Braces in a brand's
       // regular expression must not change the enclosing declaration depth.
-      if (
-        value === "/" &&
-        /^(?:=|>|return|\(|,|:|!|\[|&|\||\?|\{|\}|;)$/.test(
-          tokens.at(-1)?.value ?? "=",
-        )
-      ) {
+      if (value === "/" && canStartRegex(tokens)) {
         const literal = source
           .slice(start)
-          .match(/^\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+\/[a-z]*/i);
+          .match(/^\/(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/[\\\r\n])+\/[a-z]*/i);
         if (literal) {
           re.lastIndex = start + literal[0].length;
           tokens.push({ value: literal[0], line, start, end: re.lastIndex });
@@ -87,12 +94,15 @@ const fields: Record<string, string> = {
   scene: "postprocess camera roots background environment fog state on",
 };
 const id = /^[a-zA-Z_$][\w$]*$/;
+const forms = new Set([...Object.keys(fields), ...Object.keys(variants)]);
 const q = (s: unknown) => JSON.stringify(s);
 type Decl = {
   name: string;
   type: string;
   kind: string;
   line: number;
+  leading: string;
+  terminated: boolean;
   props: Map<string, string>;
   refs: { key: string; name: string; line: number }[];
   uniforms: Map<string, string>;
@@ -131,10 +141,13 @@ export function lower(input: LowerInput) {
 }
 
 // Only static relative imports are rewritten. Comments and GLSL are opaque to lex.
-export function imports(source: string) {
-  return importsFromTokens(lex(source));
+export function imports(
+  source: string,
+  extension: ".three" | ".three.js" = ".three",
+) {
+  return importsFromTokens(lex(source), extension);
 }
-function importsFromTokens(ts: Token[]) {
+function importsFromTokens(ts: Token[], extension = ".three") {
   const result: {
     path: string;
     names: string[];
@@ -163,8 +176,10 @@ function importsFromTokens(ts: Token[]) {
       j++;
     }
     const token = ts[j];
-    if (token && /^["']\.\.?\/[^"'\n]+\.three["']$/.test(token.value))
-      result.push({ path: token.value.slice(1, -1), names, originals, token });
+    if (!token || !/^["']\.\.?\/[^"'\n]+["']$/.test(token.value)) continue;
+    const path = token.value.slice(1, -1);
+    if (path.endsWith(extension))
+      result.push({ path, names, originals, token });
   }
   return result;
 }
@@ -249,13 +264,17 @@ export function lowerModule(
   while (i < tokens.length) {
     const start = tokens[i],
       offset = start.value === "export" ? 1 : 0,
-      type = tokens[i + offset]?.value;
+      type = tokens[i + offset]?.value,
+      next = tokens[i + offset + 1];
     if (
       depth ||
-      !Object.hasOwn({ ...fields, ...variants }, type) ||
-      (!id.test(tokens[i + offset + 1]?.value ?? "") &&
-        tokens[i + offset + 1]?.value !== "{") ||
-      tokens[i + offset + 1].line !== start.line ||
+      !forms.has(type) ||
+      next?.line !== start.line ||
+      (!id.test(next.value) && next.value !== "{") ||
+      next.value === "in" ||
+      next.value === "instanceof" ||
+      (["as", "satisfies"].includes(next.value) &&
+        tokens[i + offset + (variants[type] ? 3 : 2)]?.value !== "{") ||
       tokens[i - 1]?.line === start.line
     ) {
       const t = take();
@@ -279,6 +298,8 @@ export function lowerModule(
         type,
         kind,
         line,
+        leading: source.slice(starts[line - 1], start.start),
+        terminated: false,
         props: new Map(),
         refs: [],
         uniforms: new Map(),
@@ -300,7 +321,7 @@ export function lowerModule(
         if (!tokens[i]) fail(out.length, "Unexpected end of input");
         if (
           tokens[i].line > tokens[i - 1].line &&
-          Object.hasOwn({ ...fields, ...variants }, peek()) &&
+          forms.has(peek()) &&
           tokens[i + (variants[peek()] ? 3 : 2)]?.value === "{"
         )
           fail(tokens[i].line, "Missing closing brace");
@@ -466,13 +487,13 @@ export function lowerModule(
               if (!/^"[^"]+"$/.test(v)) fail(L, "Expected quoted URL");
               code = v;
             } else if (k === "vertex" || k === "fragment") {
-              if (!/^\x60[\s\S]*\x60$/.test(v) || !/\bvoid\s+main\s*\(/.test(v))
-                fail(L, "Expected backtick GLSL block with void main()");
+              const glsl = v.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, " ");
               if (
-                /\buniform\s+/.test(
-                  v.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ""),
-                )
+                !/^\x60[\s\S]*\x60$/.test(v) ||
+                !/\bvoid\s+main\s*\(/.test(glsl)
               )
+                fail(L, "Expected backtick GLSL block with void main()");
+              if (/\buniform\s+/.test(glsl))
                 fail(L, "Declare uniforms on the shader, outside GLSL");
               code = q(v.slice(1, -1));
             } else {
@@ -538,10 +559,16 @@ export function lowerModule(
       }
       current = start;
       const end = take();
-      if (peek() === ";") take();
+      d.terminated = peek() === ";";
+      if (d.terminated) take();
       if (tokens[i]?.line === tokens[i - 1].line)
         fail(end.line, "Place the next declaration on a new line");
-      for (let j = line - 1; j < end.line; j++) out[j] = "";
+      // Keep trivia outside the declaration, even if a comment crosses lines.
+      out.fill("", line - 1, end.line);
+      out[end.line - 1] = original[end.line - 1].slice(
+        end.end - starts[end.line - 1],
+      );
+      if (d.leading) copied.push({ start: starts[line - 1], end: start.start });
       if (kind) d.props.set("kind", q(kind));
       const required: Record<string, string> = {
         mesh: "geometry material",
@@ -587,14 +614,15 @@ export function lowerModule(
         }
         d.props.set("events", body + "}}");
       }
+      if (out[end.line - 1])
+        copied.push({ start: end.end, end: starts[end.line] - 1 });
     } catch (e) {
       recover(e);
       while (
         i < tokens.length &&
         !(
           tokens[i].line > start.line &&
-          (tokens[i].value === "export" ||
-            Object.hasOwn({ ...fields, ...variants }, peek())) &&
+          (tokens[i].value === "export" || forms.has(peek())) &&
           tokens[i - 1].line < tokens[i].line
         )
       )
@@ -700,6 +728,7 @@ export function lowerModule(
     const prefix = first ? 'import * as __tv from "threevibe"; ' : "";
     first = false;
     const code =
+      d.leading +
       prefix +
       "export const " +
       d.name +
@@ -711,9 +740,11 @@ export function lowerModule(
       q(d.name) +
       ",()=>({" +
       props +
-      "}));";
-    const lines = code.split("\n");
-    out.splice(d.line - 1, lines.length, ...lines);
+      (d.terminated ? "}))" : "}));");
+    for (const [offset, text] of code.split("\n").entries()) {
+      const line = d.line - 1 + offset;
+      out[line] = text + out[line];
+    }
   }
   const segments: Segment[] = [];
   for (let j = 0; j < out.length; j++) {

@@ -185,6 +185,118 @@ test("define defers recipe evaluation and reads current values each time", () =>
   assert.equal(geometry.read().width, 2);
 });
 
+test("instance layouts start with fresh transforms on the same scratch object", async () => {
+  const { spec, options, mesh } = fixture();
+  let first;
+  const batch = define("instanced", "Batch", () => ({
+    ...mesh.read(),
+    count: 2,
+    layout(index, item) {
+      if (!index) {
+        first = item;
+        item.position.setScalar(3);
+        item.scale.setScalar(2);
+        item.rotation.set(0.9, 0.2, 0.1, "ZYX");
+      } else {
+        assert.equal(item, first);
+        item.rotation.set(0.3, 0.4, 0.5);
+      }
+    },
+  }));
+  const scene = define("scene", "Instances", () => ({
+    camera: spec.read().camera,
+    roots: [batch],
+  }));
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const view = yield* mount(scene, options);
+        const actual = new T.Matrix4(),
+          expected = new T.Object3D();
+        view.get(batch).getMatrixAt(1, actual);
+        expected.rotation.set(0.3, 0.4, 0.5);
+        expected.updateMatrix();
+        assert.deepEqual(
+          actual.elements,
+          expected.matrix.elements.map(Math.fround),
+        );
+      }),
+    ),
+  );
+});
+
+test("click and hover skip hidden ancestors and the hidden material of a face", async () => {
+  const { spec, options, mesh, other } = fixture();
+  const canvas = new EventTarget();
+  canvas.getBoundingClientRect = () => ({
+    left: 10,
+    top: 5,
+    width: 100,
+    height: 100,
+  });
+  const front = define("mesh", "Front", () => ({
+    ...mesh.read(),
+    pos: [0, 0, 2],
+    material: define("material", "Clear", () => ({
+      kind: "physical",
+      transparent: true,
+      opacity: 0.2,
+    })),
+  }));
+  const group = define("group", "Group", () => ({ children: [front] }));
+  const hits = [];
+  const scene = define("scene", "Picking", () => ({
+    camera: spec.read().camera,
+    roots: [group, other],
+    events: () => ({
+      click: (hit) => hits.push(["click", hit.target]),
+      hover: (hit) => hits.push(["hover", hit.target]),
+    }),
+  }));
+  function pick(expected) {
+    for (const type of ["click", "pointermove"])
+      canvas.dispatchEvent(
+        Object.assign(new Event(type), { clientX: 60, clientY: 55 }),
+      );
+    assert.deepEqual(
+      hits.splice(0),
+      expected
+        ? [
+            ["click", expected],
+            ["hover", expected],
+          ]
+        : [],
+    );
+  }
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const view = yield* mount(scene, {
+          ...options,
+          renderer: () => ({ ...options.renderer(), domElement: canvas }),
+        });
+        const box = view.get(front);
+        pick(front);
+        view.get(group).visible = false;
+        pick(other);
+        view.get(group).visible = true;
+        box.material.visible = false;
+        pick(other);
+        box.material.visible = true;
+        const frontFace = view.own(new T.MeshBasicMaterial({ visible: false }));
+        box.material = Array(6).fill(box.material);
+        box.material[4] = frontFace; // Positive Z faces the camera.
+        pick(other);
+        view.get(other).visible = false;
+        pick();
+        frontFace.visible = true;
+        pick(front);
+      }),
+    ),
+  );
+  pick();
+});
+
 test("frame hooks update the mounted shader uniform before each render", async () => {
   const camera = define("camera", "Eye", () => ({ kind: "perspective" }));
   const shader = define("shader", "Pulse", () => ({

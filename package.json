@@ -18,6 +18,7 @@
   "scripts": {
     "bench": "node bench/lower.mjs",
     "build": "vibe",
+    "pretest": "npm run build",
     "test": "node --test test/*.test.mjs",
     "evidence": "node bin/threevibe.mjs render examples/*.three examples/atelier/scene.three",
     "webgl": "npm run evidence && node test/lifecycle.mjs",

@@ -33,7 +33,7 @@ const outputSha256 = digest(first);
 // Verify the generated code and source mappings against the reference output.
 assert.equal(
   outputSha256,
-  "9713ec6a1b99e6bb0bcd4ab58a3b18d1dabd7edc99dd4824ed75d6e226ed2fa5",
+  "2de4796812b588fad71d0a900059c0b1523dd1e0c87b9df1ca9dfe2744ad698e",
 );
 
 const warmups = 15;

@@ -145,15 +145,35 @@ test("Vite hooks compile the current buffer and track transitive imports", (t) =
   const id = plugin.resolveId("./main.three", resolve(middle));
   assert.equal(id, resolve(entry));
   assert.equal(plugin.load("other.css"), undefined);
+  const source = [
+    plugin.load(id).replace("Demo", "Updated"),
+    'import "./shared.three"',
+    `export const example = 'from "./x.three.js"'`,
+    'export const text = "//# sourceMappingURL=hello"',
+  ].join("\n");
   const result = plugin.transform.call(
     { addWatchFile: (file) => watched.push(file) },
-    plugin.load(id).replace("Demo", "Updated"),
+    source,
     id,
   );
   assert.match(result.code, /export const Updated/);
-  assert.match(result.code, /from ".\/objects.three"/);
+  assert.match(result.code, /from "\.\/objects\.three"/);
+  assert.match(result.code, /import "\.\/shared\.three"/);
+  assert.ok(result.code.includes('from "./x.three.js"'));
+  assert.ok(result.code.includes("//# sourceMappingURL=hello"));
+  assert.doesNotMatch(result.code, /^\s*\/\/# sourceMappingURL=/m);
+  const parsed = spawnSync(
+    process.execPath,
+    ["--input-type=module", "--check"],
+    {
+      input: result.code,
+      encoding: "utf8",
+    },
+  );
+  assert.equal(parsed.status, 0, parsed.stderr);
   assert.deepEqual(watched, [id, resolve(middle), resolve(leaf)]);
   assert.deepEqual(result.map.sources, [id]);
+  assert.deepEqual(result.map.sourcesContent, [source]);
 });
 test("Vite tracks a helper that fails the initial type check", (t) => {
   const { dir, entry } = fixture(t);
@@ -290,27 +310,51 @@ test("GLTFLoader reads the embedded octahedron and releases its buffers", async 
   );
   assert.equal(count, 2);
 });
-test("model failure is typed and partial mount disposes shared GLTF textures once", async () => {
-  const root = new T.Group(),
-    nested = new T.Group(),
-    map = new T.Texture(),
-    material = new T.MeshStandardMaterial({ map }),
-    geometry = new T.BoxGeometry();
-  root.add(nested);
-  nested.add(
-    new T.Mesh(geometry, [material, material]),
-    new T.Mesh(geometry, material),
-  );
-  let count = 0;
-  for (const item of [map, material, geometry])
-    item.addEventListener("dispose", () => count++);
-  const roots = ["good", "bad"].map((url) =>
-    define("model", url, () => ({ url })),
-  );
-  const scene = define("scene", "S", () => ({ camera, roots }));
-  const result = await Effect.runPromise(
-    Effect.flip(
-      Effect.scoped(
+for (const failure of [false, true])
+  test(
+    "model resources close once on " +
+      (failure ? "a later loader failure" : "success"),
+    async (t) => {
+      const root = new T.Group(),
+        nested = new T.Group(),
+        map = new T.Texture(),
+        material = new T.MeshStandardMaterial({ map }),
+        spriteMap = new T.Texture(),
+        sprite = new T.Sprite(new T.SpriteMaterial({ map: spriteMap })),
+        nestedMap = new T.Texture(),
+        geometry = new T.BoxGeometry();
+      const data = { nested: [{ map: nestedMap }, map] };
+      data.self = data;
+      const shader = new T.ShaderMaterial({
+        uniforms: { data: { value: data } },
+      });
+      root.add(nested);
+      nested.add(
+        new T.Mesh(geometry, [material, material]),
+        new T.Mesh(geometry, material),
+        new T.Mesh(geometry, shader),
+        sprite,
+      );
+      const owned = [
+        map,
+        material,
+        geometry,
+        spriteMap,
+        sprite.material,
+        nestedMap,
+        shader,
+      ];
+      const counts = new Map();
+      for (const item of owned)
+        item.addEventListener("dispose", () =>
+          counts.set(item, (counts.get(item) ?? 0) + 1),
+        );
+      const shared = t.mock.method(sprite.geometry, "dispose");
+      const roots = (failure ? ["good", "bad"] : ["good"]).map((url) =>
+        define("model", url, () => ({ url })),
+      );
+      const scene = define("scene", "S", () => ({ camera, roots }));
+      const mounted = Effect.scoped(
         mount(scene, {
           renderer,
           loadModel: async (url) => {
@@ -318,13 +362,16 @@ test("model failure is typed and partial mount disposes shared GLTF textures onc
             return root;
           },
         }),
-      ),
-    ),
+      );
+      if (failure) {
+        const result = await Effect.runPromise(Effect.flip(mounted));
+        assert.ok(result instanceof AssetError);
+        assert.equal(result.url, "bad");
+      } else await Effect.runPromise(mounted);
+      for (const item of owned) assert.equal(counts.get(item), 1, item.type);
+      assert.equal(shared.mock.callCount(), 0);
+    },
   );
-  assert.ok(result instanceof AssetError);
-  assert.equal(result.url, "bad");
-  assert.equal(count, 3);
-});
 test("cross-module aliases preserve ownership and cycle checks", (t) => {
   const { entry, middle, leaf } = fixture(t);
   writeFileSync(leaf, "light Lamp ambient {}");

@@ -298,37 +298,62 @@ export function loadModel(
   });
 }
 
+function hasMaterial(
+  node: T.Object3D,
+): node is T.Mesh | T.Line | T.Points | T.Sprite {
+  return (
+    node instanceof T.Mesh ||
+    node instanceof T.Line ||
+    node instanceof T.Points ||
+    node instanceof T.Sprite
+  );
+}
+
+function visibleMaterial({ object, face }: T.Intersection) {
+  if (!hasMaterial(object)) return true;
+  const { material } = object;
+  const active = Array.isArray(material)
+    ? material[face?.materialIndex ?? 0]
+    : material;
+  return active?.visible === true;
+}
+
 function ownModel(
   root: T.Group,
   own: (item: Disposable) => Disposable,
   shadows = false,
 ) {
+  const seen = new Set<object>();
+  function ownUniform(value: unknown) {
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof T.Texture) {
+      own(value);
+      return;
+    }
+    // Follow arrays and GLSL structs without traversing arbitrary Three objects.
+    const proto = Object.getPrototypeOf(value);
+    if (Array.isArray(value) || proto === Object.prototype || proto === null)
+      for (const child of Object.values(value)) ownUniform(child);
+  }
+  function ownMaterial(material: T.Material) {
+    own(material);
+    for (const value of Object.values(material))
+      if (value instanceof T.Texture) own(value);
+    if (material instanceof T.ShaderMaterial)
+      for (const uniform of Object.values(material.uniforms))
+        ownUniform(uniform.value);
+  }
   root.traverse((node) => {
     if (node instanceof T.Light) own(node);
     if (node instanceof T.InstancedMesh) own(node);
     if (node instanceof T.SkinnedMesh && node.skeleton) own(node.skeleton);
-    if (!(
-      node instanceof T.Mesh ||
-      node instanceof T.Line ||
-      node instanceof T.Points
-    ))
-      return;
+    if (!hasMaterial(node)) return;
     if (shadows) node.castShadow = node.receiveShadow = true;
-    own(node.geometry);
-    for (const m of Array.isArray(node.material)
-      ? node.material
-      : [node.material]) {
-      own(m);
-      for (const value of Object.values(m))
-        if (value instanceof T.Texture) own(value);
-      if (m instanceof T.ShaderMaterial)
-        for (const uniform of Object.values(m.uniforms)) {
-          for (const value of Array.isArray(uniform.value)
-            ? uniform.value
-            : [uniform.value])
-            if (value instanceof T.Texture) own(value);
-        }
-    }
+    // Three shares one geometry across all sprites, including other mounts.
+    if (!(node instanceof T.Sprite)) own(node.geometry);
+    if (Array.isArray(node.material)) node.material.forEach(ownMaterial);
+    else ownMaterial(node.material);
   });
 }
 export interface Options {
@@ -516,10 +541,11 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
         if (r.type === "instanced") {
           const m = r.read();
           const batch = own(new T.InstancedMesh(geo, mat, m.count)),
-            scratch = new T.Object3D();
+            scratch = new T.Object3D(),
+            order = scratch.rotation.order;
           for (let i = 0; i < m.count; i++) {
             scratch.position.setScalar(0);
-            scratch.rotation.set(0, 0, 0);
+            scratch.rotation.set(0, 0, 0, order);
             scratch.scale.setScalar(1);
             m.layout(i, scratch);
             scratch.updateMatrix();
@@ -580,10 +606,9 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
           ),
           camera,
         );
-        for (const { object, point, distance, uv } of ray.intersectObjects(
-          world.children,
-          true,
-        )) {
+        for (const hit of ray.intersectObjects(world.children, true)) {
+          if (!visibleMaterial(hit)) continue;
+          const { object, point, distance, uv } = hit;
           let node: T.Object3D | null = object,
             target: Entity | undefined,
             visible = true;

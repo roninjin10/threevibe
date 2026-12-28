@@ -18,6 +18,8 @@ Start each declaration on a fresh top-level line. The name follows the keyword o
 
 Names are case sensitive and unique within the module. References can point forward. The compiler rejects unknown names, wrong kinds, cycles and objects with two parents in one scene. Different scenes may share recipes. Give two meshes the same geometry and material to share buffers within a scene. Each mesh still gets its own transform. Use ordinary imports for helpers and factories. Import recipes by name with a relative path ending in `.three`, for example `import { Copper as Metal, Loop } from "./materials.three"`. The project compiler follows named and side-effect imports transitively. Keep modules inside the working directory. Local references are validated during lowering. Vibe checks imported recipe kinds and shader bindings across files. The runtime also rejects shared parents at mount time.
 
+Block comments may start after a declaration or end before one on the same line. An expression such as `mesh instanceof Object` remains ordinary Vibe. Braces inside regular expressions leave declaration and hook boundaries unchanged.
+
 ## Geometry
 
 ```three
@@ -90,6 +92,8 @@ material Pink shader {
 
 Both backtick blocks require `void main()`. They contain literal GLSL for `THREE.ShaderMaterial`. Three supplies standard attributes and matrices. ThreeVibe injects the declared uniforms into both stages. Avoid redeclaring them. A `float` takes one number, `vec2`, `vec3` and `vec4` take two, three and four numbers respectively, and `sampler2D` takes a texture name. Each declared uniform requires exactly one binding per material. Unknown and duplicate bindings fail compilation. WebGL validates GLSL expressions, linking and driver compatibility at render time. See [Iris](../examples/shader.three) for a changing uniform.
 
+The compiler ignores comments when checking entry points and uniform declarations. The emitted shader retains the original comments.
+
 In a hook, `ctx.uniform(Pink, "tint", [1, 0.4, 0.5])` checks the exact tuple length. Pass a number for float and a mounted Three texture for sampler2D. `ctx.get(Pink)` is a ShaderMaterial. The same lookup preserves concrete geometry, camera, light and material variants.
 
 ## Objects and hierarchy
@@ -104,7 +108,7 @@ group Pair { children Left Right; rot 0 0 0.4 }
 
 `mesh` requires `geometry` and `material`. `group` requires a nonempty `children` list of meshes, instances, models, groups or lights. Both accept local `pos x y z`, XYZ Euler `rot x y z` and `scale x y z`. Defaults are zero position and rotation and unit scale. A zero scale component fails the check. Negative scale mirrors an axis. `shadows true` on a mesh or batch enables both casting and receiving. Also enable shadows on the light.
 
-`instanced` adds a required positive integer `count` up to one million and a required `layout` function. The runtime resets a scratch object before each call, then copies its local matrix into the instance buffer. Avoid retaining the scratch object.
+`instanced` adds a required positive integer `count` up to one million and a required `layout` function. The runtime reuses one scratch object. Before each call it resets position and rotation to zero, restores the initial Euler order and sets scale to one. It then copies the local matrix into the instance buffer. Avoid retaining the scratch object.
 
 ```three
 import * as THREE from "three"
@@ -117,6 +121,8 @@ instanced Chain { geometry Bead; material Gold; count 7; layout row }
 ```
 
 A `model` loads a glTF or GLB through GLTFLoader. Set `url` to a data URI or a browser-accessible URL. As for textures, external assets require hosting and appropriate CORS headers. Models accept mesh transforms and `shadows` applies to their descendants. Loading failures produce `AssetError`. The scope owns the returned group’s geometries, materials, textures and skeletons, including shared resources. Use `mount(scene, { loadModel })` to supply a custom async group loader.
+
+The scope also closes sprite materials and textures nested in shader uniform arrays and plain objects. It releases each shared resource once, even if a later asset fails to load. Three.js retains ownership of the geometry shared by all sprites.
 
 ## Lights and cameras
 
@@ -185,7 +191,7 @@ scene Demo {
 }
 ```
 
-Click and pointer movement raycast from canvas coordinates. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. The `on hover(hit)` hook runs on each movement over a hit. After a hit, `on leave()` runs once when the pointer misses all visible objects or leaves the canvas. Moving directly to another object sends a new hit. The scope removes all listeners on close.
+Click and pointer movement raycast from canvas coordinates. Picking skips hidden objects, descendants of hidden objects and faces whose material has `visible = false`. Transparent materials remain pickable. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. The `on hover(hit)` hook runs on each movement over a hit. After a hit, `on leave()` runs once when the pointer misses all visible objects or leaves the canvas. Moving directly to another object sends a new hit. The scope removes all listeners on close.
 
 Use `on activate(Orb, "Toggle orb size")` to share a single action between clicks on that target and a named preview button. Tab to the button and press Enter or Space. If a scene also declares `on click(hit)`, pointer clicks run that hook after any matching action. The preview only adds a button for scenes with an action and hides it during capture.
 

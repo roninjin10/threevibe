@@ -92,6 +92,8 @@ A `.three` file is a Vibe module with contextual scene declarations. [The front 
 
 ## Verify
 
+`npm test` rebuilds the package before running the compiler, runtime and Vite tests. Use the WebGL checks for rendering and browser interaction.
+
 ```sh
 npm test
 npx playwright install --with-deps chromium
