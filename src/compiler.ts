@@ -39,7 +39,8 @@ export function lex(source: string) {
       }
       tokens.push({ value, line, start, end: re.lastIndex });
     }
-    line += value.split("\n").length - 1;
+    for (let j = value.indexOf("\n"); j >= 0; j = value.indexOf("\n", j + 1))
+      line++;
   }
   return tokens;
 }
@@ -131,7 +132,9 @@ export function lower(input: LowerInput) {
 
 // Only static relative imports are rewritten. Comments and GLSL are opaque to lex.
 export function imports(source: string) {
-  const ts = lex(source);
+  return importsFromTokens(lex(source));
+}
+function importsFromTokens(ts: Token[]) {
   const result: {
     path: string;
     names: string[];
@@ -176,7 +179,8 @@ export function lowerModule(
   { source, fileName = "input.three" }: LowerInput,
   edges: Edges,
 ): LowerOutput {
-  const deps = imports(source);
+  const tokens = lex(source);
+  const deps = importsFromTokens(tokens);
   const imported = new Set(deps.flatMap((d) => d.names));
   let rewritten = source;
   for (const { token } of deps.reverse())
@@ -186,8 +190,7 @@ export function lowerModule(
       rewritten.slice(token.end - 1);
   const copied: { start: number; end: number }[] = [];
   const original = source.split("\n");
-  const tokens = lex(source),
-    out = rewritten.split("\n"),
+  const out = rewritten.split("\n"),
     decls = new Map<string, Decl>();
   const diagnostics: LowerDiagnostic[] = [];
   const starts = [0];

@@ -16,6 +16,7 @@
     "./vite": "./dist/vite.js"
   },
   "scripts": {
+    "bench": "node bench/lower.mjs",
     "build": "vibe",
     "test": "node --test test/*.test.mjs",
     "evidence": "node bin/threevibe.mjs render examples/*.three examples/atelier/scene.three",

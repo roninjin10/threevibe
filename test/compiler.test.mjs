@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lex, lower, Diagnostic } from "../dist/compiler.js";
+import { imports, lex, lower, Diagnostic } from "../dist/compiler.js";
 import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -19,6 +19,22 @@ test("lexer preserves offsets and skips comments, quoted braces and regex", () =
   );
   assert.equal(tokens[0].line, 2);
   assert.equal(tokens[0].start, 9);
+});
+test("imports and lowering agree on aliases after multiline trivia", () => {
+  const source = [
+    '/* import { Fake } from "./fake.three"',
+    " */",
+    'import { Sphere as Shape, Brass } from "./parts.three"',
+    "mesh Orb { geometry Shape; material Brass }",
+  ].join("\r\n");
+  const deps = imports(source);
+  assert.equal(deps.length, 1);
+  assert.equal(deps[0].token.line, 3);
+  assert.equal(deps[0].originals.get("Shape"), "Sphere");
+  const { code } = compile(source);
+  assert.match(code, /"\.\/parts\.three\.vibe"/);
+  assert.match(code, /"\.\/fake\.three"/);
+  assert.match(code, /export const Orb/);
 });
 test("Vibe stays byte identical including templates and nested scopes", () => {
   const code = [
