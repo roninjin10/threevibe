@@ -15,7 +15,7 @@ test("documented Node versions match the package engine", () => {
   }
 });
 
-test("every ThreeVibe and Vibe example in the guides typechecks", (t) => {
+test("Docs: The ThreeVibe and Vibe examples in the guides typecheck. The prompt command prints SKILL.md.", (t) => {
   const dir = mkdtempSync("guides-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const files = [];
@@ -39,5 +39,6 @@ test("every ThreeVibe and Vibe example in the guides typechecks", (t) => {
   const prompt = spawnSync(process.execPath, ["bin/threevibe.mjs", "prompt"], {
     encoding: "utf8",
   });
+  assert.equal(prompt.status, 0, prompt.stderr);
   assert.equal(prompt.stdout, readFileSync("SKILL.md", "utf8"));
 });

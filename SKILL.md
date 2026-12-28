@@ -66,3 +66,10 @@ node bin/threevibe.mjs render examples/studio.three
 Substitute your file. Fix each domain diagnostic at its source. Vibe errors keep the original line. Inspect `lower` for generated columns. Never edit emitted files. Open the HTML path printed by `dev --static` to test orbit interaction. Inspect the PNG in `docs/evidence/` for clipping, lighting and silhouette. Pixel variance alone cannot tell you whether a composition works.
 
 For compiler or runtime changes run `npm run build`, `npm test` and `npm run webgl`. Report the source, exact verification commands, screenshot location and any untested paths.
+
+## Tested examples
+
+<!-- smithers:examples -->
+- The ThreeVibe and Vibe examples in the guides typecheck. The prompt command prints SKILL.md. [Test](https://github.com/roninjin10/threevibe/blob/main/test/guides.test.mjs#L18)
+<!-- tests 2c1e4b155cdd4b2328bd10f0b9df2c28e90c1762aa47519235251b82a04d83d1 -->
+<!-- /smithers:examples -->

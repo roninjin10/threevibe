@@ -101,3 +101,12 @@ npm run webgl
 [Render method and measurements](docs/evidence/README.md) · [Complete language reference](docs/language.md) · [Agent instructions](SKILL.md)
 
 The lowering approach follows [fucorytweetlang](https://github.com/roninjin10/fucorytweetlang) and [Vibe a Lang](https://github.com/smithersai/vibelang/blob/vibe/docs/user/src/vibelang-features/vibe-a-lang.md). [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) is a proposal. Use this CLI for `.three` files. GLSL compilation still happens in WebGL, so run `render` when changing shader code.
+
+## Tested examples
+
+<!-- smithers:examples -->
+- The ThreeVibe and Vibe examples in the guides typecheck. The prompt command prints SKILL.md. [Test](https://github.com/roninjin10/threevibe/blob/main/test/guides.test.mjs#L18)
+<!-- tests 2c1e4b155cdd4b2328bd10f0b9df2c28e90c1762aa47519235251b82a04d83d1 -->
+<!-- /smithers:examples -->
+
+[Refresh these examples](https://github.com/smithersai/action/blob/40d0826e9f0fab38e189aa64ab8fa6a25af23303/docs/README.md) after changing the tests.

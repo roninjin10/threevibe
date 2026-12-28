@@ -1,0 +1,12 @@
+{
+  "$repository": "roninjin10/threevibe",
+  "README.md": [
+    "test/guides.test.mjs"
+  ],
+  "docs/language.md": [
+    "test/guides.test.mjs"
+  ],
+  "SKILL.md": [
+    "test/guides.test.mjs"
+  ]
+}

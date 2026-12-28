@@ -224,3 +224,10 @@ Multiple scenes get separate previews suffixed with the scene name. `render` wri
 Run `threevibe dev entry.three --port 4173` for loopback HTTP. The first scene opens at the printed URL. Saving any reachable module triggers a rebuild and an SSE reload or diagnostic overlay. Stop with Ctrl-C. Use `--static` to skip the server. For Vite or Rollup, import the default plugin factory from `threevibe/vite`, add `threevibe()` to plugins and import named recipes from relative `.three` paths. Run from the ESM project root. Vite runs the same checker and tracks transitive files.
 
 The pure `lowerFile({fileName, source})` API in `threevibe/compiler` returns `{code, diagnostics, segments, scenes}`. Diagnostics contain 1-based `line`, `column`, `endLine`, `endColumn`, `message` and `code`. Invalid input yields empty code. Segments map copied spans between source and lowered text. The compatibility wrapper `lower` throws the first Diagnostic. Ordinary lines and hook bodies retain line numbers. Maps embed original source. Generated columns refer to lowered text. The project checker runs Vibe after lowering succeeds.
+
+## Tested examples
+
+<!-- smithers:examples -->
+- The ThreeVibe and Vibe examples in the guides typecheck. The prompt command prints SKILL.md. [Test](https://github.com/roninjin10/threevibe/blob/main/test/guides.test.mjs#L18)
+<!-- tests 2c1e4b155cdd4b2328bd10f0b9df2c28e90c1762aa47519235251b82a04d83d1 -->
+<!-- /smithers:examples -->
