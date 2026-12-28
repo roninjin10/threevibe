@@ -21,11 +21,14 @@ scene Atelier {
   environment studio
   postprocess Glow
   state warm 0
-  on click(hit) {
-    if (hit.target === Sun) warm = 1 - warm
+  on activate(Sun, "Toggle Sun color") {
+    warm = 1 - warm
   }
   on hover(hit) {
     ctx.get(Ember).scale.setScalar(hit.target === Sun ? 1.32 : 1)
+  }
+  on leave() {
+    ctx.get(Ember).scale.setScalar(1)
   }
   on frame(dt, t) {
     ctx.uniform(Core, "clock", t)

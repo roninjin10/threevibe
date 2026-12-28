@@ -82,6 +82,18 @@ test("a closing brace in a regex does not end a hook", () => {
   assert.equal(lines[5], source.split("\n")[5]);
   assert.equal(lines[8], "export const tail = 1");
 });
+test("activation requires an entity and a nonempty button label", () => {
+  const scene = (action) => compile([
+    "camera Eye perspective {}",
+    "light Key ambient {}",
+    "scene Demo { camera Eye; roots Key",
+    "on activate(" + action + ") {}",
+    "}",
+  ].join("\n"));
+  assert.throws(() => scene('Eye, "Switch"'), /reference, got Eye/);
+  assert.throws(() => scene('Key, "  "'), /quoted action label/);
+});
+
 test("lowering preserves declaration, frame and trailing line numbers", () => {
   const source = [
     "mesh Hero { geometry G; material M }",

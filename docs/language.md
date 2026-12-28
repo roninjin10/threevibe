@@ -10,7 +10,8 @@ declaration := "export"? form Name variant? "{" statement* "}" ";"?
 form        := geometry | material | mesh | group | instanced | light
              | camera | shader | texture | model | postprocess | scene
 statement   := field argument+ (newline | ";" | end-of-body)
-             | ("on frame(dt, t)" | "on click(hit)" | "on hover(hit)") "{" vibe-body "}"
+             | ("on frame(dt, t)" | "on click(hit)" | "on hover(hit)" | "on leave()") "{" vibe-body "}"
+             | "on activate(" Name "," quoted-label ")" "{" vibe-body "}"
 ```
 
 Start each declaration on a fresh top-level line. The name follows the keyword on that line. Use a valid JS binding name. `__tv` is reserved for the generated runtime import. Multiple properties on one line need semicolons. Separate vector components and names with spaces. Use `//` or `/* … */` comments. A property takes literal arguments on the same line, except for multiline GLSL strings and frame blocks. Scalar literals accept decimal and scientific notation. Numbers must be finite. Angles use radians except for perspective FOV.
@@ -161,7 +162,7 @@ scene Foundry {
 
 `camera` and a nonempty `roots` list are required. Add lights to `roots` or to a reachable group. `background` defaults to `#111827`. `fog Color near far` requires 0 ≤ near < far. `environment studio` uses RoomEnvironment and a prefiltered PMREM target. Alternatively supply a texture name. Without an environment or lights, use emissive or shader materials for visible surfaces.
 
-Each `state Name number` declares mutable numeric state private to a mount. State requires at least one hook. Each event may appear once. The synchronous Vibe body receives delta and elapsed seconds, plus `ctx`. These three names and `hit` are reserved in state declarations. `ctx.get(Name)` returns the mounted Three object. Getting an unreachable recipe fails at draw time. Use `ctx.own(disposable)` to register extra resources created by your own code. Reuse resources across frames. The preview updates orbit controls after the hook and then draws.
+Each `state Name number` declares mutable numeric state private to a mount. State requires at least one hook. Each event may appear once. All hooks have access to `ctx`. The frame hook receives delta and elapsed seconds. State declarations reserve `ctx`, `dt`, `t` and `hit`. `ctx.get(Name)` returns the mounted Three object. Getting an unreachable recipe fails at draw time. Use `ctx.own(disposable)` to register extra resources created by your own code. Reuse resources across frames. The preview updates orbit controls after the hook and then draws.
 
 ### Picking and postprocessing
 
@@ -177,13 +178,16 @@ scene Demo {
   roots Orb
   postprocess Glow
   state active 0
-  on click(hit) { if (hit.target === Orb) active = 1 - active }
+  on activate(Orb, "Toggle orb size") { active = 1 - active }
   on hover(hit) { ctx.get(Orb).rotation.y = hit.point.x }
+  on leave() { ctx.get(Orb).rotation.y = 0 }
   on frame(dt, t) { ctx.get(Orb).scale.setScalar(1 + active * 0.2) }
 }
 ```
 
-Click and pointer movement raycast from canvas coordinates. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. Hover fires on movement over a hit. Both listeners close with the scope.
+Click and pointer movement raycast from canvas coordinates. The nearest visible intersection supplies `target` (the recipe), `name`, `object` (the intersected Three object), world-space `point`, `distance` and optional `uv`. The `on hover(hit)` hook runs on each movement over a hit. After a hit, `on leave()` runs once when the pointer misses all visible objects or leaves the canvas. Moving directly to another object sends a new hit. The scope removes all listeners on close.
+
+Use `on activate(Orb, "Toggle orb size")` to share a single action between clicks on that target and a named preview button. Tab to the button and press Enter or Space. If a scene also declares `on click(hit)`, pointer clicks run that hook after any matching action. The preview only adds a button for scenes with an action and hides it during capture.
 
 With `orbit true`, dragging more than 4 CSS pixels moves the camera without firing `on click`.
 
@@ -206,7 +210,7 @@ const png = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
 })))
 ```
 
-`mount` requires an Effect Scope and can fail with `AssetError`. It registers a resource set with `Effect.acquireRelease` before allocation. The returned view exposes `world`, `camera`, `renderer`, `get`, `own`, `resize` and `draw`. Keep that scope alive for the entire interactive session. Close it on unmount. `mount(recipe, { renderer, load })` accepts a renderer factory and an async texture loader. The scope owns their results. A custom factory should release anything it allocates internally if it fails before returning.
+`mount` requires an Effect Scope and can fail with `AssetError`. It registers a resource set with `Effect.acquireRelease` before allocation. The returned view exposes `world`, `camera`, `renderer`, `get`, `own`, `resize` and `draw`. For scenes with `on activate`, use `view.action.label` and `view.action.run` to provide a button in your own interface. Keep that scope alive for the entire interactive session. Close it on unmount. `mount(recipe, { renderer, load })` accepts a renderer factory and an async texture loader. The scope owns their results. A custom factory should release anything it allocates internally if it fails before returning.
 
 ## Compiler and output
 

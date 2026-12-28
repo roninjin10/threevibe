@@ -40,6 +40,8 @@ interface Events {
   frame?: (dt: number, t: number) => void;
   click?: (hit: Hit) => void;
   hover?: (hit: Hit) => void;
+  leave?: () => void;
+  activate?: { target: Entity; label: string; run: () => void };
 }
 type Model = {
   postprocess: {
@@ -548,19 +550,27 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
     const events = config.events?.(ctx);
     const frame = events?.frame ?? config.frame?.(ctx);
     const canvas = renderer.domElement;
+    const action = events?.activate;
+    const clickable = events?.click || action;
     let dragged = false;
     function listen(
       type: "click" | "pointermove",
       handler: (hit: Hit) => void,
     ) {
       const ray = new T.Raycaster();
+      let hovering = false;
+      function leave() {
+        if (!hovering) return;
+        hovering = false;
+        events?.leave?.();
+      }
       function pick(e: MouseEvent) {
         if (type === "click" && dragged) {
           dragged = false;
           return;
         }
         const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
+        if (!rect.width || !rect.height) return leave();
         world.updateMatrixWorld();
         camera.updateMatrixWorld();
         ray.setFromCamera(
@@ -583,15 +593,24 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
             node = node.parent;
           }
           if (target && visible) {
+            hovering = type === "pointermove";
             handler({ target, name: target.name, object, point, distance, uv });
             return;
           }
         }
+        leave();
       }
       canvas.addEventListener(type, pick);
-      own({ dispose: () => canvas.removeEventListener(type, pick) });
+      if (type === "pointermove") canvas.addEventListener("pointerleave", leave);
+      own({
+        dispose() {
+          canvas.removeEventListener(type, pick);
+          if (type === "pointermove")
+            canvas.removeEventListener("pointerleave", leave);
+        },
+      });
     }
-    if (events?.click && controls) {
+    if (clickable && controls) {
       // Browsers also send click after a drag that ends on the same canvas.
       let x = 0,
         y = 0;
@@ -613,7 +632,11 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
         },
       });
     }
-    if (events?.click) listen("click", events.click);
+    if (clickable)
+      listen("click", (hit) => {
+        if (action && hit.target === action.target) action.run();
+        events?.click?.(hit);
+      });
     if (events?.hover) listen("pointermove", events.hover);
     let composer: EffectComposer | undefined;
     if (config.postprocess) {
@@ -653,6 +676,6 @@ export function mount(spec: Recipe<"scene">, options: Options = {}) {
       if (composer) composer.render(dt);
       else renderer.render(world, camera);
     }
-    return { world, camera, renderer, composer, resize, draw, ...ctx };
+    return { world, camera, renderer, composer, action, resize, draw, ...ctx };
   });
 }

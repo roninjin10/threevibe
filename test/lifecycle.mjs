@@ -35,6 +35,7 @@ try {
   );
   await page.waitForFunction(() => window.ready);
   assert.equal(await page.locator("canvas").getAttribute("aria-label"), await page.title());
+  assert.equal(await page.getByRole("button").count(), 0);
   await page.mouse.move(240, 150);
   await page.mouse.down();
   await page.mouse.move(300, 160, { steps: 3 });
@@ -46,6 +47,31 @@ try {
   await page.evaluate(() => dispatchEvent(new Event("pagehide")));
   await page.waitForFunction(() => !document.querySelector("canvas"));
   assert.deepEqual(errors, []);
+  // Read the actual shader uniform, independent of the continuously animated clock.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const getLocation = gl.getUniformLocation;
+    gl.getUniformLocation = function (program, name) {
+      const location = getLocation.call(this, program, name);
+      if (name === "phase" && location)
+        window.phase = () => this.getUniform(program, location);
+      return location;
+    };
+  });
+  await page.goto(pathToFileURL(".threevibe/preview/examples/atelier/scene.html").href);
+  const toggle = page.getByRole("button", { name: "Toggle Sun color" });
+  await toggle.waitFor();
+  await page.waitForFunction(() => window.ready && window.phase?.() === 0);
+  await page.keyboard.press("Tab");
+  assert.ok(await toggle.evaluate((el) => el === document.activeElement));
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.phase() === 1);
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => window.phase() === 0);
+  await page.mouse.click(256, 160);
+  await page.waitForFunction(() => window.phase() === 1);
+  await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  await toggle.waitFor({ state: "detached" });
   const atelier = await browser.newPage({
     viewport: { width: 400, height: 250 },
   });
@@ -72,7 +98,17 @@ try {
       }),
     ]),
   );
+  const scale = () => atelier.evaluate(() => window.emberScale());
   await atelier.mouse.move(200, 125);
+  assert.equal(await scale(), 1.32);
+  await atelier.mouse.move(1, 1);
+  assert.equal(await scale(), 1);
+  await atelier.mouse.move(200, 125);
+  assert.equal(await scale(), 1.32);
+  await atelier.locator("canvas").dispatchEvent("pointerleave");
+  assert.equal(await scale(), 1);
+  await atelier.mouse.move(201, 125);
+  assert.equal(await scale(), 1.32);
   await atelier.mouse.click(200, 125);
   await atelier.evaluate(() => window.checkHit());
   const released = await atelier.evaluate(() => window.finished);

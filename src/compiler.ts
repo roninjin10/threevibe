@@ -288,7 +288,10 @@ export function lowerModule(
       expect("{");
       const state = new Map<string, number>(),
         numeric = new Map<string, number>();
-      const hooks = new Map<string, { start: Token; end: Token }>();
+      const hooks = new Map<
+        string,
+        { start: Token; end: Token; signature: string }
+      >();
       while (peek() !== "}") {
         if (peek() === ";") {
           i++;
@@ -320,13 +323,30 @@ export function lowerModule(
           if (d.props.has(k)) fail(L, "Duplicate field " + k);
           if (k === "on") {
             const event = name();
-            if (!["frame", "click", "hover"].includes(event))
+            if (!["frame", "click", "hover", "leave", "activate"].includes(event))
               fail(L, "Unknown event " + event);
             if (hooks.has(event)) fail(L, "Duplicate event " + event);
-            for (const word of event === "frame"
-              ? ["(", "dt", ",", "t", ")", "{"]
-              : ["(", "hit", ")", "{"])
-              expect(word);
+            expect("(");
+            let signature = "()";
+            if (event === "activate") {
+              const target = name();
+              d.refs.push({ key: event, name: target, line: L });
+              expect(",");
+              const label = take().value;
+              if (!/^"[^"]+"$/.test(label) || !label.slice(1, -1).trim())
+                fail(L, "Expected a quoted action label");
+              signature = "{target:" + target + ",label:" + label + ",run:()";
+            } else if (event === "frame") {
+              expect("dt");
+              expect(",");
+              expect("t");
+              signature = "(dt,t)";
+            } else if (event !== "leave") {
+              expect("hit");
+              signature = "(hit)";
+            }
+            expect(")");
+            expect("{");
             const open = tokens[i - 1];
             let balance = 1;
             while (balance) {
@@ -334,7 +354,7 @@ export function lowerModule(
               if (v === "{") balance++;
               if (v === "}") balance--;
             }
-            hooks.set(event, { start: open, end: tokens[i - 1] });
+            hooks.set(event, { start: open, end: tokens[i - 1], signature });
             continue;
           }
           const a: Token[] = [];
@@ -553,16 +573,16 @@ export function lowerModule(
           [...state].map(([k, v]) => "let " + k + "=" + v + ";").join("") +
           "return {";
         let cursor = line;
-        for (const [event, { start, end }] of hooks) {
+        for (const [event, { start, end, signature }] of hooks) {
           copied.push({ start: start.end, end: end.start });
           body +=
             "\n".repeat(start.line - cursor) +
             event +
             ":" +
-            (event === "frame" ? "(dt,t)" : "(hit)") +
+            signature +
             "=>{" +
             source.slice(start.end, end.start) +
-            "},";
+            (event === "activate" ? "}}," : "},");
           cursor = end.line;
         }
         d.props.set("events", body + "}}");
@@ -592,7 +612,7 @@ export function lowerModule(
   for (const d of decls.values()) {
     for (const { name, key, line } of d.refs) {
       const types =
-        key === "children" || key === "roots"
+        key === "children" || key === "roots" || key === "activate"
           ? entities
           : [key === "map" || key === "environment" ? "texture" : key];
       current = tokens.find((t) => t.line === line && t.value === name);

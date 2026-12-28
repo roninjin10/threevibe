@@ -54,7 +54,7 @@ Expect `checked knot.three`. Run `npx --no-install threevibe dev knot.three` to 
 
 [![Atelier, a plasma sun inside glass and brass orbits](docs/evidence/atelier.png)](examples/atelier/scene.three)
 
-Run `node bin/threevibe.mjs dev examples/atelier/scene.three --port 4173`. Hover over the sun to enlarge its satellite. Click the sun to switch its plasma from cyan to amber. Edit the [shared materials](examples/atelier/materials.three) to see the glass, emission and shader change on reload.
+Run `node bin/threevibe.mjs dev examples/atelier/scene.three --port 4173`. Hover over the Sun to enlarge its satellite. Move the pointer away to restore its size. Click the Sun to switch between cyan and amber. With a keyboard, Tab to **Toggle Sun color** and press Enter or Space. Edit the [shared materials](examples/atelier/materials.three) to see the glass, emission and shader change on reload.
 
 Use named imports such as `import { Glass, Orb } from "./materials.three"`. The CLI checks all reachable modules together. `ctx.get(Eye)` knows the camera variant, and `ctx.uniform(Core, "clock", t)` checks the uniform name and value. [Atelier](examples/atelier/scene.three) also loads an embedded glTF, combines bloom with ACES and shares state across pointer and frame hooks.
 

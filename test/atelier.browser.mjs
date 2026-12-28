@@ -26,7 +26,7 @@ const scene = define("scene", "Test", () => ({
       click(h) {
         clicks++;
         hit = h;
-        events.click(h);
+        events.click?.(h);
       },
     };
   },
@@ -73,6 +73,7 @@ window.finished = Effect.runPromise(
         spy(target, "targets");
       for (const item of [mesh.geometry, mesh.material]) spy(item, "model");
       yield* Effect.callback((resume) => {
+        window.emberScale = () => view.get(Ember).scale.x;
         window.checkHit = () => {
           const p = hit.point.clone().project(camera);
           if (
@@ -97,5 +98,7 @@ window.finished = Effect.runPromise(
   document
     .querySelector("canvas")
     .dispatchEvent(new MouseEvent("click", { clientX: 200, clientY: 125 }));
+  document.querySelector("canvas").dispatchEvent(new PointerEvent("pointerleave"));
+  if (window.emberScale() !== 1.32) throw Error("Leaked pointerleave listener");
   return { ...counts, clicks };
 });

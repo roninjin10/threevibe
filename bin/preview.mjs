@@ -42,6 +42,18 @@ export function preview(scene) {
         }
         canvas.setAttribute("aria-label", document.title);
         document.body.append(canvas);
+        if (view.action && !fixed) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = view.action.label;
+          button.style.cssText =
+            "position:fixed;bottom:16px;left:16px;padding:12px 16px;border:1px solid #a4cbff;" +
+            "border-radius:8px;background:#11152b;color:white;font:600 14px system-ui;" +
+            "cursor:pointer;outline-offset:4px";
+          button.onclick = view.action.run;
+          document.body.append(button);
+          view.own({ dispose: () => button.remove() });
+        }
         addEventListener("pagehide", close);
         addEventListener("resize", resize);
         try {
