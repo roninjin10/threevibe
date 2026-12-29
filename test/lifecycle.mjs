@@ -5,6 +5,43 @@ import assert from "node:assert/strict";
 import { checkDiagnostics } from "./diagnostics.mjs";
 import { launch } from "../bin/capture.mjs";
 
+// WebGL clears the drawing buffer when its size changes. Both the direct
+// renderer and the postprocessed preview must retain the same fixed pose.
+async function checkCaptureResize(page) {
+  const landscape = { width: 400, height: 250 };
+  const portrait = { width: 240, height: 360 };
+  const frame = () => page.locator("canvas").evaluate((el) => el.toDataURL());
+  async function resize(size) {
+    await page.setViewportSize(size);
+    await page.waitForFunction(({ width, height }) => {
+      const canvas = document.querySelector("canvas");
+      return canvas?.width === width && canvas.height === height;
+    }, size);
+  }
+  for (const scene of ["studio", "atelier/scene"]) {
+    await page.setViewportSize(landscape);
+    const url = pathToFileURL(".threevibe/preview/examples/" + scene + ".html");
+    await page.goto(url.href + "?capture");
+    await page.waitForFunction(() => window.ready);
+    const initial = await frame();
+    await resize(portrait);
+    const resized = await frame();
+    await resize(landscape);
+    assert.ok(
+      (await frame()) === initial,
+      scene + " fixed frame changed after resize",
+    );
+    await page.setViewportSize(portrait);
+    await page.reload();
+    await page.waitForFunction(() => window.ready);
+    assert.equal(await page.getByRole("button").count(), 0);
+    assert.ok(
+      (await frame()) === resized,
+      scene + " portrait capture was unstable",
+    );
+  }
+}
+
 const browser = await launch();
 try {
   const page = await browser.newPage();
@@ -30,6 +67,7 @@ try {
     shadow: 1,
     texture: 1,
   });
+  await checkCaptureResize(page);
   await page.setViewportSize({ width: 480, height: 300 });
   await page.goto(
     pathToFileURL(".threevibe/preview/examples/studio.html").href,

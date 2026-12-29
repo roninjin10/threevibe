@@ -1,6 +1,6 @@
 # WebGL evidence
 
-These frames came from the checked-in examples in a Cloudflare Sandbox using the Playwright image, headless Chromium revision 1248 and ANGLE SwiftShader. Each image is a 1280 × 800 canvas screenshot. The capture draws once at time zero, then once at elapsed time 1.25 seconds with a 1/60 second delta. This makes time-based shader patterns reproducible without waiting for wall time.
+These frames came from the checked-in examples in a Cloudflare Sandbox using the Playwright image, headless Chromium revision 1248 and ANGLE SwiftShader. Each image is a 1280 × 800 canvas screenshot. The capture draws once at time zero, then once at elapsed time 1.25 seconds with a 1/60 second delta. This makes time-based shader patterns reproducible without waiting for wall time. Resizing a `?capture` preview redraws the same pose at the new size without calling the scene’s frame hook again.
 
 | Program | Sampled RGB colors | Largest channel standard deviation | Browser errors |
 | --- | ---: | ---: | ---: |

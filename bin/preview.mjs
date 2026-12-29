@@ -63,6 +63,12 @@ export function preview(scene) {
         function resize() {
           try {
             view.resize(innerWidth, innerHeight);
+            if (fixed) {
+              // Repaint the captured pose without running stateful frame hooks again.
+              if (view.composer) view.composer.render(0);
+              else view.renderer.render(view.world, view.camera);
+              if (shaderError) throw new Error(shaderError);
+            }
           } catch (e) {
             resume(Effect.die(e));
           }
