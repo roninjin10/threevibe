@@ -1,12 +1,60 @@
 import { Effect } from "effect";
-import { mount } from "threevibe";
+import { AssetError, mount } from "threevibe";
+import { showDiagnostics } from "./diagnostics.mjs";
+
+function assetFailure(url) {
+  // Keep credentials, query strings and embedded data out of diagnostics.
+  let label = "a scene asset";
+  try {
+    const { protocol, pathname } = new URL(url, document.baseURI);
+    const name = pathname.split("/").pop();
+    if (
+      ["http:", "https:", "file:"].includes(protocol) &&
+      /^[\w.-]{1,80}\.[a-z0-9]{1,8}$/i.test(name)
+    )
+      label = name;
+  } catch {
+    // A malformed URL still needs a useful recovery hint.
+  }
+  return (
+    "Could not load " + label + ". Check the file path and cross-origin access."
+  );
+}
+
+function shaderFailure(gl, program, vertex, fragment) {
+  let stage = "Shader link";
+  let log = gl.getProgramInfoLog(program);
+  for (const [name, shader] of [
+    ["Vertex", vertex],
+    ["Fragment", fragment],
+  ]) {
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      stage = name + " shader compilation";
+      log = gl.getShaderInfoLog(shader);
+      break;
+    }
+  }
+  const detail = log?.trim().split(/\r?\n/, 1)[0] || "Check the GLSL source.";
+  return stage + " failed. " + detail.slice(0, 240);
+}
 
 export function preview(scene) {
+  const container = document.createElement("main");
+  document.body.append(container);
+  let shaderError;
   const fixed = new URLSearchParams(location.search).has("capture");
   const run = Effect.scoped(
     Effect.gen(function* () {
       const view = yield* mount(scene);
       const canvas = view.renderer.domElement;
+      view.renderer.debug.onShaderError = (...args) => {
+        shaderError ??= shaderFailure(...args);
+      };
+      // Let Three finish the render pass before closing the Effect scope.
+      function draw(dt, time) {
+        view.draw(dt, time);
+        if (shaderError) throw new Error(shaderError);
+      }
       yield* Effect.callback((resume) => {
         let raf,
           previous = 0;
@@ -32,7 +80,7 @@ export function preview(scene) {
         function loop(now) {
           try {
             const time = Math.max(previous, (now - start) / 1000);
-            view.draw(Math.min(0.1, time - previous), time);
+            draw(Math.min(0.1, time - previous), time);
             previous = time;
             raf = requestAnimationFrame(loop);
             window.ready = true;
@@ -41,7 +89,7 @@ export function preview(scene) {
           }
         }
         canvas.setAttribute("aria-label", document.title);
-        document.body.append(canvas);
+        container.append(canvas);
         if (view.action && !fixed) {
           const button = document.createElement("button");
           button.type = "button";
@@ -51,7 +99,7 @@ export function preview(scene) {
             "border-radius:8px;background:#11152b;color:white;font:600 14px system-ui;" +
             "cursor:pointer;outline-offset:4px";
           button.onclick = view.action.run;
-          document.body.append(button);
+          container.append(button);
           view.own({ dispose: () => button.remove() });
         }
         addEventListener("pagehide", close);
@@ -59,8 +107,8 @@ export function preview(scene) {
         try {
           view.resize(innerWidth, innerHeight);
           if (fixed) {
-            view.draw(0, 0);
-            view.draw(1 / 60, 1.25);
+            draw(0, 0);
+            draw(1 / 60, 1.25);
             window.ready = true;
           } else loop(start);
         } catch (e) {
@@ -70,8 +118,13 @@ export function preview(scene) {
     }),
   );
   Effect.runPromise(run).catch((e) => {
-    console.error(e);
-    document.body.textContent = String(e);
-    window.failed = String(e);
+    const message =
+      e instanceof AssetError
+        ? assetFailure(e.url)
+        : (shaderError ??
+          "Could not draw the scene. Check WebGL 2 support and the scene code.");
+    window.ready = false;
+    window.failed = showDiagnostics(message);
+    console.error(window.failed);
   });
 }

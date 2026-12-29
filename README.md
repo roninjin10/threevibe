@@ -102,7 +102,7 @@ npm run webgl
 
 [Render method and measurements](docs/evidence/README.md) · [Complete language reference](docs/language.md) · [Agent instructions](SKILL.md)
 
-The lowering approach follows [fucorytweetlang](https://github.com/roninjin10/fucorytweetlang) and [Vibe a Lang](https://github.com/smithersai/vibelang/blob/vibe/docs/user/src/vibelang-features/vibe-a-lang.md). [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) is a proposal. Use this CLI for `.three` files. GLSL compilation still happens in WebGL, so run `render` when changing shader code.
+The lowering approach follows [fucorytweetlang](https://github.com/roninjin10/fucorytweetlang) and [Vibe a Lang](https://github.com/smithersai/vibelang/blob/vibe/docs/user/src/vibelang-features/vibe-a-lang.md). [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) is a proposal. Use this CLI for `.three` files. GLSL compilation happens in WebGL. The preview reports shader failures and missing assets in the scene diagnostics panel. In `dev`, save a corrected scene to reload it and restore the controls. Run `render` when changing shader code.
 
 ## Tested examples
 

@@ -2,6 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import assert from "node:assert/strict";
+import { checkDiagnostics } from "./diagnostics.mjs";
 import { launch } from "../bin/capture.mjs";
 
 const browser = await launch();
@@ -147,6 +148,7 @@ try {
     return window.finished;
   });
   assert.deepEqual(errors, []);
+  await checkDiagnostics(browser);
   console.log("Atelier WebGL, picking and cleanup verified", released);
   console.log("Interactive preview resized and unmounted cleanly");
   console.log("WebGL2 animation and scoped disposal verified", counts);

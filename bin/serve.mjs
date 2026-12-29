@@ -1,29 +1,13 @@
 import { createServer } from "node:http";
 import { watchFile, unwatchFile, readFileSync } from "node:fs";
+import { showDiagnostics } from "./diagnostics.mjs";
 
-function connect() {
+function connect(showDiagnostics) {
   const events = new EventSource("/events");
   events.onmessage = (e) => {
     const message = JSON.parse(e.data);
     if (message.reload) location.reload();
-    else {
-      let overlay = document.getElementById("diagnostics");
-      if (!overlay) {
-        overlay = document.createElement("pre");
-        overlay.id = "diagnostics";
-        overlay.setAttribute("role", "alert");
-        overlay.setAttribute("aria-label", "Scene diagnostics");
-        overlay.tabIndex = 0;
-        overlay.style.cssText =
-          "position:fixed;inset:0;margin:0;background:#190e20f5;color:#ffd7ab;" +
-          "padding:clamp(16px,4vw,48px);border-top:4px solid #ef946b;overflow:auto;" +
-          "white-space:pre-wrap;overflow-wrap:anywhere;outline-offset:-5px;" +
-          "font:14px/1.6 ui-monospace,monospace;tab-size:2;z-index:999";
-        document.body.append(overlay);
-      }
-      overlay.textContent = message.error;
-      overlay.scrollTop = 0;
-    }
+    else showDiagnostics(message.error);
   };
 }
 export async function serve(port, compile) {
@@ -92,7 +76,9 @@ export async function serve(port, compile) {
         (html || "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Scene diagnostics</title><body>") +
           "<script>(" +
           connect.toString() +
-          ")()</script>",
+          ")(" +
+          showDiagnostics.toString() +
+          ")</script>",
       );
     } else {
       res.writeHead(204);
