@@ -58,7 +58,8 @@ export function preview(scene) {
       yield* Effect.callback((resume) => {
         let raf,
           previous = 0;
-        const start = performance.now();
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        let start = performance.now();
         const close = () => resume(Effect.void);
         function resize() {
           try {
@@ -85,7 +86,12 @@ export function preview(scene) {
         });
         function loop(now) {
           try {
-            const time = Math.max(previous, (now - start) / 1000);
+            // Keep drawing input changes. Rebase the clock on the first frame
+            // after a pause so elapsed time never includes the paused interval.
+            let time = previous;
+            if (reduced.matches) start = undefined;
+            else if (start === undefined) start = now - previous * 1000;
+            else time = Math.max(previous, (now - start) / 1000);
             draw(Math.min(0.1, time - previous), time);
             previous = time;
             raf = requestAnimationFrame(loop);

@@ -42,6 +42,67 @@ async function checkCaptureResize(page) {
   }
 }
 
+async function checkMotion(page) {
+  const pose = () => page.locator("canvas").evaluate((el) => el.toDataURL());
+  const settle = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+  const clock = () => page.evaluate(() => window.clock());
+  await page.setViewportSize({ width: 400, height: 250 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(
+    pathToFileURL(".threevibe/preview/examples/studio.html").href,
+  );
+  await page.waitForFunction(() => window.ready);
+  const initial = await pose();
+  await settle();
+  assert.ok((await pose()) === initial, "Studio rotated during reduced motion");
+  await page.mouse.move(200, 125);
+  await page.mouse.down();
+  await page.mouse.move(260, 135, { steps: 3 });
+  await page.mouse.up();
+  await settle();
+  assert.ok((await pose()) !== initial, "Orbit input did not redraw Studio");
+  await page.goto(
+    pathToFileURL(".threevibe/preview/examples/atelier/scene.html").href,
+  );
+  await page.waitForFunction(() => window.ready && window.phase?.() === 0);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.phase() === 1);
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => window.phase() === 0);
+  assert.equal(await clock(), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForFunction(() => window.clock() > 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await settle();
+  const frozen = await clock();
+  await settle();
+  assert.equal(await clock(), frozen);
+  // Resuming must not add the paused interval to the scene clock.
+  const resume = await page.evaluate(() => performance.now());
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForFunction((t) => window.clock() > t, frozen);
+  const [t, now] = await page.evaluate(() => [
+    window.clock(),
+    performance.now(),
+  ]);
+  assert.ok(
+    t - frozen <= (now - resume) / 1000 + 0.001,
+    "Clock jumped over the pause",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(page.url() + "?capture");
+  await page.waitForFunction(() => window.ready);
+  assert.equal(await clock(), 1.25);
+  assert.equal(await page.getByRole("button").count(), 0);
+}
+
 const browser = await launch();
 try {
   const page = await browser.newPage();
@@ -86,14 +147,14 @@ try {
   await page.evaluate(() => dispatchEvent(new Event("pagehide")));
   await page.waitForFunction(() => !document.querySelector("canvas"));
   assert.deepEqual(errors, []);
-  // Read the actual shader uniform, independent of the continuously animated clock.
+  // Observe time and user actions independently through the shader uniforms.
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     const getLocation = gl.getUniformLocation;
     gl.getUniformLocation = function (program, name) {
       const location = getLocation.call(this, program, name);
-      if (name === "phase" && location)
-        window.phase = () => this.getUniform(program, location);
+      if ((name === "phase" || name === "clock") && location)
+        window[name] = () => this.getUniform(program, location);
       return location;
     };
   });
@@ -111,6 +172,8 @@ try {
   await page.waitForFunction(() => window.phase() === 1);
   await page.evaluate(() => dispatchEvent(new Event("pagehide")));
   await toggle.waitFor({ state: "detached" });
+  await checkMotion(page);
+  await page.close();
   const atelier = await browser.newPage({
     viewport: { width: 400, height: 250 },
   });

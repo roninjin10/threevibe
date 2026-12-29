@@ -170,6 +170,8 @@ scene Foundry {
 
 Each `state Name number` declares mutable numeric state private to a mount. State requires at least one hook. Each event may appear once. All hooks have access to `ctx`. The frame hook receives delta and elapsed seconds. State declarations reserve `ctx`, `dt`, `t` and `hit`. `ctx.get(Name)` returns the mounted Three object. Getting an unreachable recipe fails at draw time. Use `ctx.own(disposable)` to register extra resources created by your own code. Reuse resources across frames. The preview updates orbit controls after the hook and then draws.
 
+In the interactive preview, the browser’s reduced motion preference freezes the scene clock. The frame hook still runs with `dt` set to zero and `t` held at its last value, so orbit, keyboard and pointer input can still update the scene. Turning the preference off resumes from that time. Base animations on `dt` or `t` to respect this setting. Changes made on every frame regardless of time and independent timers can still produce motion. Fixed captures keep their original timing, and applications using `mount` control their own clocks.
+
 ### Picking and postprocessing
 
 ```three
